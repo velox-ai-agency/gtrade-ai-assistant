@@ -1,0 +1,1118 @@
+import { useEffect, useState } from 'react';
+import { ExecutiveDashboard } from './components/dashboard/ExecutiveDashboard';
+import { HermesAssistantDrawer } from './components/intelligence/HermesAssistantDrawer';
+import { AppShell } from './components/layout/AppShell';
+import { BuyerProfilePage } from './components/lead-intelligence/BuyerProfilePage';
+import { DiscoverBuyersPage } from './components/lead-intelligence/DiscoverBuyersPage';
+import { DueDiligenceReportsPage } from './components/lead-intelligence/DueDiligenceReportsPage';
+import { DueDiligenceWorkspacePage } from './components/lead-intelligence/DueDiligenceWorkspacePage';
+import { LeadDashboardPage } from './components/lead-intelligence/LeadDashboardPage';
+import { LeadQualificationPage } from './components/lead-intelligence/LeadQualificationPage';
+import { LeadSourcesPage } from './components/lead-intelligence/LeadSourcesPage';
+import { LeadsDatabasePage } from './components/lead-intelligence/LeadsDatabasePage';
+import { OutreachFollowUpsPage } from './components/lead-intelligence/OutreachFollowUpsPage';
+import { ResearchSettingsPage } from './components/lead-intelligence/ResearchSettingsPage';
+import { ModulePlaceholderPage } from './components/modules/ModulePlaceholderPage';
+import { CertificationsPage } from './components/product-catalog/CertificationsPage';
+import { MarketRequirementsPage } from './components/product-catalog/MarketRequirementsPage';
+import { PackagingConfigPage } from './components/product-catalog/PackagingConfigPage';
+import { ProductCategoriesPage } from './components/product-catalog/ProductCategoriesPage';
+import { ProductDashboardPage } from './components/product-catalog/ProductDashboardPage';
+import { ProductDetailPage } from './components/product-catalog/ProductDetailPage';
+import { ProductDocumentsPage } from './components/product-catalog/ProductDocumentsPage';
+import { ProductGradesPage } from './components/product-catalog/ProductGradesPage';
+import { ProductMasterCatalogPage } from './components/product-catalog/ProductMasterCatalogPage';
+import { ProductSettingsPage } from './components/product-catalog/ProductSettingsPage';
+import { ProductSizesPage } from './components/product-catalog/ProductSizesPage';
+import { ProductSpecsPage } from './components/product-catalog/ProductSpecsPage';
+import { QualityStandardsPage } from './components/product-catalog/QualityStandardsPage';
+import { SeasonalityCalendarPage } from './components/product-catalog/SeasonalityCalendarPage';
+import { VarietiesCultivarsPage } from './components/product-catalog/VarietiesCultivarsPage';
+import { getModuleById } from './config/modules';
+import { INITIAL_NOTIFICATIONS } from './data/sampleErpData';
+import {
+  fetchExecutiveDashboard,
+  listCompanies,
+  listOrgUnitsForCompany,
+} from './services/erpService';
+import {
+  addManualEvidenceToCase,
+  createInitialLeadIntelligenceState,
+  generateDueDiligenceReportVersion,
+  LeadIntelligenceState,
+  mergeDuplicateLeadPair,
+  overrideOverallRiskWithJustification,
+  recordReviewerDecision,
+  saveQualificationAndEvaluate,
+  startOrEnsureDueDiligenceCase,
+  transitionCaseWorkflow,
+  updateRiskCategoryAndRecalculate,
+} from './services/leadIntelligenceService';
+import {
+  approveSpecification,
+  cloneSpecificationToNewVersion,
+  createInitialProductCatalogState,
+  getCatalogEntriesForLeadIntelligence,
+  ProductCatalogState,
+} from './services/productCatalogService';
+import {
+  CurrencyCode,
+  ExecutiveDashboardPayload,
+  FulfillmentMode,
+  Locale,
+  NotificationItem,
+} from './types/domain';
+import { BuyerCompany, Lead } from './types/leadIntelligence';
+import { ModuleId } from './types/navigation';
+import { Product, ProductSpecification } from './types/productCatalog';
+
+export default function App() {
+  const companies = listCompanies();
+
+  const [locale, setLocale] = useState<Locale>('en');
+  const [activeModuleId, setActiveModuleId] = useState<ModuleId>(
+    'executive_dashboard'
+  );
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [activeCompanyId, setActiveCompanyId] = useState<string>(
+    companies[0].id
+  );
+  const [activeBranchId, setActiveBranchId] = useState<string | null>(null);
+  const [currency, setCurrency] = useState<CurrencyCode>('USD');
+  const [timeframe, setTimeframe] = useState<'30d' | '90d' | 'ytd'>('90d');
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [fulfillmentFilter, setFulfillmentFilter] = useState<
+    FulfillmentMode | 'all'
+  >('all');
+
+  const [notifications, setNotifications] = useState<NotificationItem[]>(
+    INITIAL_NOTIFICATIONS
+  );
+  const [hermesOpen, setHermesOpen] = useState(false);
+  const [hermesPrompt, setHermesPrompt] = useState<string | undefined>(
+    undefined
+  );
+
+  const [dashboardPayload, setDashboardPayload] =
+    useState<ExecutiveDashboardPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Lead Generation & Buyer Due Diligence State
+  const [leadState, setLeadState] = useState<LeadIntelligenceState>(() =>
+    createInitialLeadIntelligenceState()
+  );
+  const [selectedLeadId, setSelectedLeadId] = useState<string>('lead-001');
+  const [selectedCaseId, setSelectedCaseId] = useState<string>('dd-001');
+
+  // Product Catalog & Agricultural Product Intelligence State
+  const [productState, setProductState] = useState<ProductCatalogState>(() =>
+    createInitialProductCatalogState()
+  );
+  const [selectedProductId, setSelectedProductId] = useState<string>('prod-orange');
+  const [selectedSpecId, setSelectedSpecId] = useState<string>('spec-orange-uk');
+
+  // Single Source of Truth: sync active Product Catalog items & varieties into Lead Intelligence
+  const syncedLeadState: LeadIntelligenceState = {
+    ...leadState,
+    settings: {
+      ...leadState.settings,
+      productCatalog: getCatalogEntriesForLeadIntelligence(productState),
+    },
+  };
+
+  const activeCompany =
+    companies.find((c) => c.id === activeCompanyId) ?? companies[0];
+  const branches = listOrgUnitsForCompany(activeCompany.id);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
+  }, [locale]);
+
+  const loadDashboard = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await fetchExecutiveDashboard({
+        companyId: activeCompany.id,
+        branchId: activeBranchId,
+        timeframe,
+      });
+      setDashboardPayload(response.data);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to load dashboard data.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadDashboard();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCompany.id, activeBranchId, timeframe]);
+
+  const handleChangeCompany = (nextCompanyId: string) => {
+    const nextComp = companies.find((c) => c.id === nextCompanyId);
+    setActiveCompanyId(nextCompanyId);
+    setActiveBranchId(null);
+    if (nextComp) {
+      setCurrency(nextComp.baseCurrency);
+    }
+  };
+
+  const handleOpenHermes = (promptText?: string) => {
+    setHermesPrompt(promptText);
+    setHermesOpen(true);
+  };
+
+  const handleSelectModule = (id: ModuleId) => {
+    if (id === 'lead_generation') {
+      setActiveModuleId('lg_dashboard');
+      return;
+    }
+    if (id === 'buyer_due_diligence') {
+      setActiveModuleId('lg_due_diligence');
+      return;
+    }
+    if (id === 'products_catalog') {
+      setActiveModuleId('pc_dashboard');
+      return;
+    }
+    setActiveModuleId(id);
+  };
+
+  const handleOpenProductDetail = (productId: string) => {
+    setSelectedProductId(productId);
+    setActiveModuleId('pc_product_detail');
+  };
+
+  const handleViewCompany = (leadId: string) => {
+    setSelectedLeadId(leadId);
+    setActiveModuleId('lg_buyer_profile');
+  };
+
+  const handleStartDueDiligence = (leadId: string) => {
+    const { nextState, caseId } = startOrEnsureDueDiligenceCase(leadState, leadId);
+    setLeadState(nextState);
+    setSelectedLeadId(leadId);
+    if (caseId) setSelectedCaseId(caseId);
+    setActiveModuleId('lg_due_diligence');
+  };
+
+  const handleBulkStartDueDiligence = (leadIds: string[]) => {
+    let working = leadState;
+    let lastCaseId = selectedCaseId;
+    leadIds.forEach((lid) => {
+      const res = startOrEnsureDueDiligenceCase(working, lid);
+      working = res.nextState;
+      if (res.caseId) lastCaseId = res.caseId;
+    });
+    setLeadState(working);
+    setSelectedCaseId(lastCaseId);
+    setActiveModuleId('lg_due_diligence');
+  };
+
+  const handleAddManualLead = (input: {
+    legalName: string;
+    country: string;
+    regionOrCity: string;
+    buyerType: Lead['buyerType'];
+    product: string;
+    variety: string;
+    estimatedPurchasingPotentialUsd: number;
+  }) => {
+    const nowIso = new Date().toISOString();
+    const companyId = `buyer-manual-${Date.now()}`;
+    const leadId = `lead-manual-${Date.now()}`;
+    const leadCode = `LD-2026-${String(leadState.leads.length + 1).padStart(3, '0')}`;
+
+    const newBuyer: BuyerCompany = {
+      id: companyId,
+      tenantId: activeCompany.tenantId,
+      erpCompanyId: activeCompany.id,
+      isDemoData: true,
+      legalName: input.legalName,
+      tradingName: input.legalName,
+      registrationCountry: input.country,
+      regionOrCity: input.regionOrCity,
+      registrationNumber: null,
+      taxIdNumber: null,
+      website: null,
+      corporateEmail: null,
+      phoneNumbers: [],
+      yearEstablished: null,
+      companySize: 'medium',
+      employeeCountRange: null,
+      buyerType: input.buyerType,
+      targetMarkets: [input.country],
+      importActivityLevel: 'unknown',
+      estimatedPurchasingPotentialUsd: input.estimatedPurchasingPotentialUsd,
+      certificationsRequired: ['Phytosanitary Certificate'],
+      businessDescription: 'Manually entered unverified buyer record awaiting due diligence.',
+      addresses: [],
+      businessActivity: {
+        id: `ba-${Date.now()}`,
+        buyerCompanyId: companyId,
+        businessModel: 'Manual Entry',
+        industryClassification: 'Fresh Produce Trade',
+        productsHandled: [input.product],
+        freshProduceCategories: [input.product],
+        importingActivities: 'Pending research.',
+        distributionChannels: ['Pending verification'],
+        geographicMarketsServed: [input.country],
+        coldChainCapabilities: 'Unknown',
+        warehousingLogisticsCapabilities: 'Unknown',
+        provenance: 'unverified_claim',
+      },
+      contacts: [],
+      tradeRecords: [],
+      documents: [],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    const newLead: Lead = {
+      id: leadId,
+      tenantId: activeCompany.tenantId,
+      erpCompanyId: activeCompany.id,
+      branchId: activeBranchId,
+      leadCode,
+      buyerCompanyId: companyId,
+      companyName: input.legalName,
+      country: input.country,
+      buyerType: input.buyerType,
+      productInterests: [input.product],
+      productVarieties: [input.variety],
+      leadSourceId: 'src-inbound-rfq',
+      leadSourceName: 'Direct Export Desk / Inbound RFQs (Manual Entry)',
+      assignedSalesperson: 'Tarek El-Masry',
+      researchStatus: 'not_started',
+      dueDiligenceStatus: 'not_started',
+      riskLevel: 'unknown',
+      commercialPriority: 'priority_c',
+      qualificationStatus: 'new',
+      lastContactAt: null,
+      nextFollowUpAt: '2026-12-03',
+      lastResearchAt: null,
+      markedIrrelevant: false,
+      convertedCustomerId: null,
+      createdAt: nowIso.slice(0, 10),
+      updatedAt: nowIso.slice(0, 10),
+    };
+
+    setLeadState((prev) => ({
+      ...prev,
+      companies: [newBuyer, ...prev.companies],
+      leads: [newLead, ...prev.leads],
+      activities: [
+        {
+          id: `act-${Date.now()}`,
+          tenantId: activeCompany.tenantId,
+          erpCompanyId: activeCompany.id,
+          leadId,
+          buyerCompanyId: companyId,
+          actor: 'Export Desk User',
+          actorKind: 'salesperson',
+          activityType: 'Manual Buyer Added',
+          summary: `Added manual buyer record ${input.legalName} (${input.country}).`,
+          timestampIso: nowIso,
+        },
+        ...prev.activities,
+      ],
+    }));
+    setSelectedLeadId(leadId);
+  };
+
+  const renderModuleContent = () => {
+    switch (activeModuleId) {
+      case 'executive_dashboard':
+        return (
+          <ExecutiveDashboard
+            locale={locale}
+            currency={currency}
+            timeframe={timeframe}
+            globalSearch={globalSearch}
+            fulfillmentFilter={fulfillmentFilter}
+            payload={dashboardPayload}
+            loading={loading}
+            error={error}
+            onChangeTimeframe={setTimeframe}
+            onChangeFulfillmentFilter={setFulfillmentFilter}
+            onResetFilters={() => {
+              setGlobalSearch('');
+              setFulfillmentFilter('all');
+            }}
+            onRetry={loadDashboard}
+            onNavigateModule={handleSelectModule}
+            onOpenHermesWithPrompt={handleOpenHermes}
+          />
+        );
+
+      case 'lead_generation':
+      case 'lg_dashboard':
+        return (
+          <LeadDashboardPage
+            locale={locale}
+            state={syncedLeadState}
+            onNavigate={handleSelectModule}
+            onInspectLead={handleViewCompany}
+            onInspectCase={(caseId) => {
+              setSelectedCaseId(caseId);
+              setActiveModuleId('lg_due_diligence');
+            }}
+          />
+        );
+
+      case 'lg_discover':
+        return (
+          <DiscoverBuyersPage
+            locale={locale}
+            currency={currency}
+            state={syncedLeadState}
+            onNavigate={handleSelectModule}
+            onViewCompany={handleViewCompany}
+            onStartDueDiligence={handleStartDueDiligence}
+            onBulkStartDueDiligence={handleBulkStartDueDiligence}
+            onMarkIrrelevant={(leadId, irrelevant) =>
+              setLeadState((prev) => ({
+                ...prev,
+                leads: prev.leads.map((l) =>
+                  l.id === leadId
+                    ? {
+                        ...l,
+                        markedIrrelevant: irrelevant,
+                        researchStatus: irrelevant ? 'irrelevant' : 'not_started',
+                      }
+                    : l
+                ),
+              }))
+            }
+            onAddNewLeadRecord={handleAddManualLead}
+          />
+        );
+
+      case 'lg_leads':
+        return (
+          <LeadsDatabasePage
+            locale={locale}
+            state={syncedLeadState}
+            onNavigate={handleSelectModule}
+            onViewCompany={handleViewCompany}
+            onStartDueDiligence={handleStartDueDiligence}
+            onAssignSalesperson={(leadIds, salesperson) =>
+              setLeadState((prev) => ({
+                ...prev,
+                leads: prev.leads.map((l) =>
+                  leadIds.includes(l.id)
+                    ? { ...l, assignedSalesperson: salesperson }
+                    : l
+                ),
+              }))
+            }
+            onMergeDuplicate={(primaryId, dupId) =>
+              setLeadState((prev) => mergeDuplicateLeadPair(prev, primaryId, dupId))
+            }
+            onSaveFilter={(sf) =>
+              setLeadState((prev) => ({
+                ...prev,
+                savedFilters: [...prev.savedFilters, sf],
+              }))
+            }
+          />
+        );
+
+      case 'lg_buyer_profile':
+        return (
+          <BuyerProfilePage
+            locale={locale}
+            currency={currency}
+            state={leadState}
+            selectedLeadId={selectedLeadId}
+            onSelectLeadId={setSelectedLeadId}
+            onNavigate={handleSelectModule}
+            onStartDueDiligence={handleStartDueDiligence}
+          />
+        );
+
+      case 'buyer_due_diligence':
+      case 'lg_due_diligence':
+        return (
+          <DueDiligenceWorkspacePage
+            locale={locale}
+            state={leadState}
+            selectedCaseId={selectedCaseId}
+            onSelectCaseId={setSelectedCaseId}
+            onNavigate={handleSelectModule}
+            onViewBuyerProfile={handleViewCompany}
+            onUpdateWorkflow={(caseId, updates) =>
+              setLeadState((prev) => transitionCaseWorkflow(prev, caseId, updates))
+            }
+            onUpdateCheckStatus={(caseId, checkId, status, notes) =>
+              setLeadState((prev) => ({
+                ...prev,
+                cases: prev.cases.map((c) =>
+                  c.id === caseId
+                    ? {
+                        ...c,
+                        checks: c.checks.map((chk) =>
+                          chk.id === checkId
+                            ? {
+                                ...chk,
+                                status,
+                                notes,
+                                provenance:
+                                  status === 'verified' ? 'verified_fact' : chk.provenance,
+                                updatedAt: new Date().toISOString(),
+                              }
+                            : chk
+                        ),
+                      }
+                    : c
+                ),
+              }))
+            }
+            onAddManualEvidence={(caseId, input) =>
+              setLeadState((prev) => addManualEvidenceToCase(prev, caseId, input))
+            }
+            onUpdateRiskCategory={(caseId, riskCat, level, rationale, missingOnly) =>
+              setLeadState((prev) =>
+                updateRiskCategoryAndRecalculate(
+                  prev,
+                  caseId,
+                  riskCat,
+                  level,
+                  rationale,
+                  missingOnly
+                )
+              )
+            }
+            onOverrideRisk={(caseId, newLevel, justification) =>
+              setLeadState((prev) =>
+                overrideOverallRiskWithJustification(
+                  prev,
+                  caseId,
+                  newLevel,
+                  justification,
+                  'Mostafa Mansour (Compliance Lead)'
+                )
+              )
+            }
+            onReviewerDecision={(caseId, decision, comments) =>
+              setLeadState((prev) =>
+                recordReviewerDecision(prev, caseId, decision, comments)
+              )
+            }
+            onGenerateReport={(caseId) => {
+              const res = generateDueDiligenceReportVersion(leadState, caseId);
+              setLeadState(res.nextState);
+              setSelectedCaseId(caseId);
+              setActiveModuleId('lg_reports');
+            }}
+          />
+        );
+
+      case 'lg_reports':
+        return (
+          <DueDiligenceReportsPage
+            locale={locale}
+            currency={currency}
+            state={leadState}
+            selectedCaseId={selectedCaseId}
+            onSelectCaseId={setSelectedCaseId}
+            onNavigate={handleSelectModule}
+            onGenerateNewVersion={(caseId) =>
+              setLeadState((prev) => generateDueDiligenceReportVersion(prev, caseId).nextState)
+            }
+          />
+        );
+
+      case 'lg_qualification':
+        return (
+          <LeadQualificationPage
+            locale={locale}
+            state={syncedLeadState}
+            selectedLeadId={selectedLeadId}
+            onSelectLeadId={setSelectedLeadId}
+            onNavigate={handleSelectModule}
+            onSaveQualification={(input) =>
+              setLeadState((prev) => saveQualificationAndEvaluate(prev, input).nextState)
+            }
+            onConvertToCrm={(leadId) =>
+              setLeadState((prev) => {
+                const crmId = `CRM-CUST-${1050 + prev.leads.length}`;
+                return {
+                  ...prev,
+                  leads: prev.leads.map((l) =>
+                    l.id === leadId
+                      ? {
+                          ...l,
+                          qualificationStatus: 'converted_to_crm',
+                          convertedCustomerId: crmId,
+                        }
+                      : l
+                  ),
+                };
+              })
+            }
+          />
+        );
+
+      case 'lg_outreach':
+        return (
+          <OutreachFollowUpsPage
+            locale={locale}
+            state={leadState}
+            onNavigate={handleSelectModule}
+            onApproveOutreachDraft={(fuId) =>
+              setLeadState((prev) => ({
+                ...prev,
+                followUps: prev.followUps.map((f) =>
+                  f.id === fuId ? { ...f, status: 'approved_ready_to_send' } : f
+                ),
+              }))
+            }
+            onLogContactAttempt={(fuId, summary) =>
+              setLeadState((prev) => ({
+                ...prev,
+                followUps: prev.followUps.map((f) =>
+                  f.id === fuId
+                    ? {
+                        ...f,
+                        contactAttemptCount: f.contactAttemptCount + 1,
+                        lastResponseSummary: summary,
+                        status: 'logged_attempt',
+                        updatedAt: new Date().toISOString().slice(0, 10),
+                      }
+                    : f
+                ),
+              }))
+            }
+            onCreateOutreachDraft={(input) =>
+              setLeadState((prev) => {
+                const targetLead = prev.leads.find((l) => l.id === input.leadId);
+                if (!targetLead) return prev;
+                return {
+                  ...prev,
+                  followUps: [
+                    {
+                      id: `fu-${Date.now()}`,
+                      tenantId: targetLead.tenantId,
+                      erpCompanyId: targetLead.erpCompanyId,
+                      leadId: targetLead.id,
+                      buyerCompanyId: targetLead.buyerCompanyId,
+                      companyName: targetLead.companyName,
+                      channel: input.channel,
+                      subject: input.subject,
+                      draftBody: input.draftBody,
+                      templateName: input.templateName,
+                      assignedSalesperson: targetLead.assignedSalesperson,
+                      status: 'draft_pending_approval',
+                      requiresExplicitApproval: true,
+                      externalSendEnabled: false,
+                      contactAttemptCount: 0,
+                      nextActionDate: input.nextActionDate,
+                      lastResponseSummary: null,
+                      createdAt: new Date().toISOString().slice(0, 10),
+                      updatedAt: new Date().toISOString().slice(0, 10),
+                    },
+                    ...prev.followUps,
+                  ],
+                };
+              })
+            }
+          />
+        );
+
+      case 'lg_sources':
+        return (
+          <LeadSourcesPage
+            locale={locale}
+            state={leadState}
+            onNavigate={handleSelectModule}
+            onAddLeadSource={(input) =>
+              setLeadState((prev) => ({
+                ...prev,
+                sources: [
+                  ...prev.sources,
+                  {
+                    id: `src-${Date.now()}`,
+                    tenantId: activeCompany.tenantId,
+                    name: input.name,
+                    sourceType: input.sourceType,
+                    integrationConnected: input.sourceType === 'manual_entry',
+                    statusNote: input.statusNote,
+                    leadsCount: 0,
+                    lastSyncAt: null,
+                  },
+                ],
+              }))
+            }
+          />
+        );
+
+      case 'lg_settings':
+        return (
+          <ResearchSettingsPage
+            locale={locale}
+            state={syncedLeadState}
+            onNavigate={handleSelectModule}
+            onAddCatalogProduct={(entry) => {
+              const now = new Date().toISOString().slice(0, 10);
+              const newProd: Product = {
+                id: entry.id,
+                tenantId: activeCompany.tenantId,
+                erpCompanyId: activeCompany.id,
+                internalCode: `PRD-${String(productState.products.length + 1).padStart(3, '0')}`,
+                name: entry.name,
+                commercialName: entry.name,
+                arabicName: entry.name,
+                botanicalName: null,
+                categoryId: productState.categories[0]?.id ?? 'cat-citrus',
+                subcategory: 'Export Produce',
+                description: 'Added via Lead Research catalog sync.',
+                originCountry: 'Egypt',
+                status: entry.active ? 'active' : 'draft',
+                primaryImageUrl: null,
+                imageIds: [],
+                productType: 'fresh',
+                productFormDetail: 'Fresh Whole',
+                defaultQualityClass: 'Class I',
+                salesDescription: entry.name,
+                exportMarkets: ['European Union', 'GCC'],
+                preferredIncoterms: ['FOB', 'CIF'],
+                commercialUnit: 'MT / Carton',
+                minimumOrderQuantity: '1 x 40ft Reefer HC',
+                targetCustomerSegments: ['Fresh Produce Importers'],
+                hsCode: entry.hsPrefix,
+                commercialStatus: 'open_for_quotes',
+                growingSeason: 'Seasonal',
+                harvestPeriod: 'Seasonal',
+                harvestRegions: ['Nile Delta'],
+                growingConditions: 'Irrigated delta soils',
+                typicalAvailabilityWindow: 'Seasonal export',
+                storageTemperatureRange: '+2°C to +4°C',
+                relativeHumidityRange: '85% - 92%',
+                shelfLifeInfo: '21 days',
+                postHarvestHandling: 'Pre-cooled after harvest.',
+                customAttributes: [],
+                provenanceNote: 'company_defined',
+                isDemoData: true,
+                createdAt: now,
+                updatedAt: now,
+              };
+              setProductState((prev) => ({
+                ...prev,
+                products: [...prev.products, newProd],
+              }));
+            }}
+            onToggleCatalogProduct={(productId) =>
+              setProductState((prev) => ({
+                ...prev,
+                products: prev.products.map((p) =>
+                  p.id === productId
+                    ? { ...p, status: p.status === 'active' ? 'seasonal_hold' : 'active' }
+                    : p
+                ),
+              }))
+            }
+            onUpdateDuplicateRules={(rules) =>
+              setLeadState((prev) => ({
+                ...prev,
+                settings: { ...prev.settings, duplicateRules: rules },
+              }))
+            }
+          />
+        );
+
+      case 'products_catalog':
+      case 'pc_dashboard':
+        return (
+          <ProductDashboardPage
+            locale={locale}
+            state={productState}
+            onNavigate={handleSelectModule}
+            onOpenProductDetail={handleOpenProductDetail}
+          />
+        );
+
+      case 'pc_master':
+        return (
+          <ProductMasterCatalogPage
+            locale={locale}
+            state={productState}
+            onNavigate={handleSelectModule}
+            onOpenProductDetail={handleOpenProductDetail}
+            onSaveProduct={(prod, isNew) => {
+              const nowIso = new Date().toISOString();
+              setProductState((prev) => ({
+                ...prev,
+                products: isNew
+                  ? [prod, ...prev.products]
+                  : prev.products.map((p) => (p.id === prod.id ? prod : p)),
+                history: [
+                  {
+                    id: `phist-${Date.now()}`,
+                    tenantId: prod.tenantId,
+                    productId: prod.id,
+                    entityType: 'product',
+                    entityId: prod.id,
+                    action: isNew ? 'PRODUCT_CREATED' : 'PRODUCT_UPDATED',
+                    actor: 'Product Catalog Lead',
+                    summary: `${isNew ? 'Created' : 'Updated'} ${prod.internalCode} (${prod.name}).`,
+                    timestampIso: nowIso,
+                  },
+                  ...prev.history,
+                ],
+              }));
+            }}
+          />
+        );
+
+      case 'pc_product_detail':
+        return (
+          <ProductDetailPage
+            locale={locale}
+            state={productState}
+            selectedProductId={selectedProductId}
+            onSelectProductId={setSelectedProductId}
+            onNavigate={handleSelectModule}
+            onCloneSpec={(specId) => {
+              const res = cloneSpecificationToNewVersion(productState, specId);
+              setProductState(res.nextState);
+              setSelectedSpecId(res.newSpecId);
+            }}
+            onApproveSpec={(specId) =>
+              setProductState((prev) => approveSpecification(prev, specId))
+            }
+          />
+        );
+
+      case 'pc_categories':
+        return (
+          <ProductCategoriesPage
+            locale={locale}
+            state={productState}
+            onNavigate={handleSelectModule}
+            onAddCategory={(cat) =>
+              setProductState((prev) => ({
+                ...prev,
+                categories: [...prev.categories, cat],
+              }))
+            }
+          />
+        );
+
+      case 'pc_varieties':
+        return (
+          <VarietiesCultivarsPage
+            locale={locale}
+            state={productState}
+            onNavigate={handleSelectModule}
+            onOpenProductDetail={handleOpenProductDetail}
+            onAddVariety={(variety) =>
+              setProductState((prev) => ({
+                ...prev,
+                varieties: [variety, ...prev.varieties],
+                history: [
+                  {
+                    id: `phist-${Date.now()}`,
+                    tenantId: variety.tenantId,
+                    productId: variety.productId,
+                    entityType: 'variety',
+                    entityId: variety.id,
+                    action: 'VARIETY_ADDED',
+                    actor: 'Product Catalog Lead',
+                    summary: `Added variety ${variety.varietyCode} (${variety.name}).`,
+                    timestampIso: new Date().toISOString(),
+                  },
+                  ...prev.history,
+                ],
+              }))
+            }
+          />
+        );
+
+      case 'pc_grades':
+        return (
+          <ProductGradesPage
+            locale={locale}
+            state={productState}
+            onNavigate={handleSelectModule}
+            onAddGrade={(grade) =>
+              setProductState((prev) => ({
+                ...prev,
+                grades: [...prev.grades, grade],
+              }))
+            }
+          />
+        );
+
+      case 'pc_sizes':
+        return (
+          <ProductSizesPage
+            locale={locale}
+            state={productState}
+            onNavigate={handleSelectModule}
+            onAddSize={(sz) =>
+              setProductState((prev) => ({
+                ...prev,
+                sizes: [...prev.sizes, sz],
+              }))
+            }
+          />
+        );
+
+      case 'pc_packaging':
+        return (
+          <PackagingConfigPage
+            locale={locale}
+            state={productState}
+            onNavigate={handleSelectModule}
+            onAddPackaging={(pk) =>
+              setProductState((prev) => ({
+                ...prev,
+                packagingConfigs: [pk, ...prev.packagingConfigs],
+                history: [
+                  {
+                    id: `phist-${Date.now()}`,
+                    tenantId: pk.tenantId,
+                    productId: pk.productId,
+                    entityType: 'packaging',
+                    entityId: pk.id,
+                    action: 'PACKAGING_ADDED',
+                    actor: 'Packaging Engineer',
+                    summary: `Added packaging configuration ${pk.packagingCode} (${pk.name}).`,
+                    timestampIso: new Date().toISOString(),
+                  },
+                  ...prev.history,
+                ],
+              }))
+            }
+          />
+        );
+
+      case 'pc_specifications':
+        return (
+          <ProductSpecsPage
+            locale={locale}
+            state={productState}
+            selectedSpecId={selectedSpecId}
+            onSelectSpecId={setSelectedSpecId}
+            onNavigate={handleSelectModule}
+            onCloneSpecToNewVersion={(specId) => {
+              const res = cloneSpecificationToNewVersion(productState, specId);
+              setProductState(res.nextState);
+              setSelectedSpecId(res.newSpecId);
+            }}
+            onApproveSpec={(specId) =>
+              setProductState((prev) => approveSpecification(prev, specId))
+            }
+            onCreateDraftSpec={(spec) => {
+              setProductState((prev) => ({
+                ...prev,
+                specifications: [spec, ...prev.specifications],
+                specificationVersions: [
+                  {
+                    id: `sver-${Date.now()}`,
+                    specificationId: spec.id,
+                    versionNumber: 1,
+                    changeSummary: 'Created draft specification.',
+                    changedBy: 'Salma Hegazy',
+                    approvalStatus: 'draft',
+                    snapshotJson: JSON.stringify({ specCode: spec.specCode }),
+                    createdAt: new Date().toISOString(),
+                  },
+                  ...prev.specificationVersions,
+                ],
+                history: [
+                  {
+                    id: `phist-${Date.now()}`,
+                    tenantId: spec.tenantId,
+                    productId: spec.productId,
+                    entityType: 'specification',
+                    entityId: spec.id,
+                    action: 'SPECIFICATION_DRAFT_CREATED',
+                    actor: 'Salma Hegazy',
+                    summary: `Created draft specification ${spec.specCode}.`,
+                    timestampIso: new Date().toISOString(),
+                  },
+                  ...prev.history,
+                ],
+              }));
+              setSelectedSpecId(spec.id);
+            }}
+            onUpdateDraftSpec={(specId, patch: Partial<ProductSpecification>) =>
+              setProductState((prev) => ({
+                ...prev,
+                specifications: prev.specifications.map((sp) =>
+                  sp.id === specId && sp.approvalStatus !== 'approved'
+                    ? { ...sp, ...patch, updatedAt: new Date().toISOString().slice(0, 10) }
+                    : sp
+                ),
+              }))
+            }
+          />
+        );
+
+      case 'pc_quality_standards':
+        return (
+          <QualityStandardsPage
+            locale={locale}
+            state={productState}
+            onNavigate={handleSelectModule}
+          />
+        );
+
+      case 'pc_certifications':
+        return (
+          <CertificationsPage
+            locale={locale}
+            state={productState}
+            onNavigate={handleSelectModule}
+            onAddCertification={(cert) =>
+              setProductState((prev) => ({
+                ...prev,
+                certificationRecords: [cert, ...prev.certificationRecords],
+              }))
+            }
+          />
+        );
+
+      case 'pc_market_requirements':
+        return (
+          <MarketRequirementsPage
+            locale={locale}
+            state={productState}
+            onNavigate={handleSelectModule}
+            onAddMarketRequirement={(req) =>
+              setProductState((prev) => ({
+                ...prev,
+                marketRequirements: [req, ...prev.marketRequirements],
+              }))
+            }
+            onVerifyMarketRequirement={(reqId) =>
+              setProductState((prev) => ({
+                ...prev,
+                marketRequirements: prev.marketRequirements.map((mr) =>
+                  mr.id === reqId
+                    ? {
+                        ...mr,
+                        lastVerifiedDate: new Date().toISOString().slice(0, 10),
+                        provenance: 'verified_reference',
+                      }
+                    : mr
+                ),
+              }))
+            }
+          />
+        );
+
+      case 'pc_seasonality':
+        return (
+          <SeasonalityCalendarPage
+            locale={locale}
+            state={productState}
+            onNavigate={handleSelectModule}
+            onAddSeason={(sn) =>
+              setProductState((prev) => ({
+                ...prev,
+                seasons: [...prev.seasons, sn],
+              }))
+            }
+          />
+        );
+
+      case 'pc_documents':
+        return (
+          <ProductDocumentsPage
+            locale={locale}
+            state={productState}
+            onNavigate={handleSelectModule}
+            onAddDocument={(doc) =>
+              setProductState((prev) => ({
+                ...prev,
+                documents: [doc, ...prev.documents],
+              }))
+            }
+          />
+        );
+
+      case 'pc_settings':
+        return (
+          <ProductSettingsPage
+            locale={locale}
+            state={productState}
+            onNavigate={handleSelectModule}
+            onAddMeasurementUnit={(unit) =>
+              setProductState((prev) => ({
+                ...prev,
+                measurementUnits: [...prev.measurementUnits, unit],
+              }))
+            }
+            onUpdateSettings={(patch) =>
+              setProductState((prev) => ({
+                ...prev,
+                settings: { ...prev.settings, ...patch },
+              }))
+            }
+          />
+        );
+
+      default:
+        return (
+          <ModulePlaceholderPage
+            locale={locale}
+            module={getModuleById(activeModuleId)}
+            onReturnDashboard={() => setActiveModuleId('executive_dashboard')}
+            onAskHermes={(promptText) => handleOpenHermes(promptText)}
+          />
+        );
+    }
+  };
+
+  return (
+    <>
+      <AppShell
+        locale={locale}
+        activeModuleId={activeModuleId}
+        sidebarCollapsed={sidebarCollapsed}
+        mobileMenuOpen={mobileMenuOpen}
+        companies={companies}
+        activeCompany={activeCompany}
+        branches={branches}
+        activeBranchId={activeBranchId}
+        currency={currency}
+        globalSearch={globalSearch}
+        notifications={notifications}
+        onToggleSidebarCollapse={() => setSidebarCollapsed((v) => !v)}
+        onSetMobileMenuOpen={setMobileMenuOpen}
+        onSelectModule={handleSelectModule}
+        onChangeLocale={setLocale}
+        onChangeCompany={handleChangeCompany}
+        onChangeBranch={setActiveBranchId}
+        onChangeCurrency={setCurrency}
+        onChangeGlobalSearch={setGlobalSearch}
+        onMarkAllNotificationsRead={() =>
+          setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+        }
+        onOpenHermes={() => handleOpenHermes()}
+      >
+        {renderModuleContent()}
+      </AppShell>
+
+      <HermesAssistantDrawer
+        open={hermesOpen}
+        locale={locale}
+        companyId={activeCompany.id}
+        branchId={activeBranchId}
+        initialPrompt={hermesPrompt}
+        onClose={() => setHermesOpen(false)}
+      />
+    </>
+  );
+}

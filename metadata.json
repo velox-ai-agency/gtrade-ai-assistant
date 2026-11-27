@@ -1,0 +1,8 @@
+{
+  "name": "Smart Trade AI",
+  "description": "Bilingual English & Arabic B2B Trade Copilot for Egyptian Fresh Produce Exporters with Importer Discovery, Cold-Chain Quoting, Regulatory Compliance & n8n Social Automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
