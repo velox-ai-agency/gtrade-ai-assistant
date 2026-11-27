@@ -473,8 +473,8 @@ export function LeadDashboardPage({
             <CardTitle>{locale === 'ar' ? 'أحدث أنشطة البحث والفحص' : 'Recent Research Activities'}</CardTitle>
             <CardDescription>
               {locale === 'ar'
-                ? 'سجل مهام المحللين ومهارات Hermes في بيئة العرض.'
-                : 'Audit timeline across analysts, reviewers, and Hermes skills.'}
+                ? 'سجل مهام المحللين والتقييمات الآلية الخلفية في بيئة العرض.'
+                : 'Audit timeline across analysts, reviewers, and automated backend checks.'}
             </CardDescription>
           </CardHeader>
           <CardContent className="divide-y divide-[#E2E8F0] p-0">

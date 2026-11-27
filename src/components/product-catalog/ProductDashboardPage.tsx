@@ -508,7 +508,7 @@ export function ProductDashboardPage({
               onChange={(e) =>
                 handleRunSkill(e.target.value as HermesProductSkillId, selectedProductId)
               }
-              aria-label="Hermes Skill"
+              aria-label="Product Intelligence Skill"
               className="rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs text-[#0F172A]"
             >
               {HERMES_PRODUCT_SKILLS.map((sk) => (

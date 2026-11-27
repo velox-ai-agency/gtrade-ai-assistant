@@ -86,7 +86,7 @@ export function ProductSettingsPage({
                   Prevent AI Overwrite of Approved Specifications
                 </div>
                 <div className="text-[11px] text-[#64748B]">
-                  Hermes 10 Product Intelligence skills submit draft enrichment proposals only.
+                  Backend Product Intelligence skills submit draft enrichment proposals only.
                 </div>
               </div>
               <span className="rounded border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#065F46]">

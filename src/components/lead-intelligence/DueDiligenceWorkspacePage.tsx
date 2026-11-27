@@ -618,7 +618,7 @@ export function DueDiligenceWorkspacePage({
               <div className="divide-y divide-[#E2E8F0] rounded border border-[#E2E8F0]">
                 {categoryEvidence.length === 0 ? (
                   <div className="p-3 text-xs text-[#64748B]">
-                    No evidence attached in this category yet. Use “Add Evidence Manually” or run a Hermes skill draft.
+                    No evidence attached in this category yet. Use “Add Evidence Manually” or run an analysis rule below.
                   </div>
                 ) : (
                   categoryEvidence.map((ev) => (
@@ -644,7 +644,7 @@ export function DueDiligenceWorkspacePage({
             </CardContent>
           </Card>
 
-          {/* 11 Hermes Buyer Intelligence Skills Runner (API-Mediated) */}
+          {/* 11 Buyer Intelligence Verification Checks (API-Mediated) */}
           <Card>
             <CardHeader className="py-3.5">
               <CardTitle className="flex items-center gap-2">
@@ -653,8 +653,8 @@ export function DueDiligenceWorkspacePage({
               </CardTitle>
               <CardDescription>
                 {locale === 'ar'
-                  ? 'تعمل جميع مهارات Hermes عبر حدود REST API فقط دون وصول مباشر لقاعدة البيانات.'
-                  : 'Strictly API-mediated agent skills. External web/registry/sanctions feeds are currently disconnected.'}
+                  ? 'تعمل جميع مهارات التحقق عبر حدود REST API فقط دون وصول مباشر لقاعدة البيانات.'
+                  : 'Strictly API-mediated verification skills. External web/registry/sanctions feeds are currently disconnected.'}
               </CardDescription>
             </CardHeader>
             <CardContent className="p-4 space-y-3">

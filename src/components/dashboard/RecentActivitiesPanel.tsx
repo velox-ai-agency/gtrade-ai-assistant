@@ -21,7 +21,7 @@ export function RecentActivitiesPanel({
   const t = getTranslations(locale);
 
   const actorSourceLabel = (type: ActivityAuditEntry['actorType']) => {
-    if (type === 'hermes_draft') return 'Hermes Draft';
+    if (type === 'hermes_draft') return 'Backend Draft';
     if (type === 'n8n_trigger') return 'n8n Event';
     return 'ERP User';
   };

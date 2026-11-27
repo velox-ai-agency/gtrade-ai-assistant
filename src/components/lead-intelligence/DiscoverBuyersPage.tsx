@@ -7,7 +7,7 @@ import {
   Search,
   ShieldAlert,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BUYER_CATEGORIES_ORDER } from '../../data/sampleLeadData';
 import { getTranslations } from '../../i18n';
 import { formatCurrencyValue } from '../../lib/utils';
@@ -38,6 +38,7 @@ interface DiscoverBuyersPageProps {
   locale: Locale;
   currency: CurrencyCode;
   state: LeadIntelligenceState;
+  presetFilter?: { country?: string; product?: string; opportunityTitle?: string } | null;
   onNavigate: (moduleId: ModuleId) => void;
   onViewCompany: (leadId: string) => void;
   onStartDueDiligence: (leadId: string) => void;
@@ -72,6 +73,7 @@ export function DiscoverBuyersPage({
   locale,
   currency,
   state,
+  presetFilter,
   onNavigate,
   onViewCompany,
   onStartDueDiligence,
@@ -80,7 +82,21 @@ export function DiscoverBuyersPage({
   onAddNewLeadRecord,
 }: DiscoverBuyersPageProps) {
   const t = getTranslations(locale);
-  const [filters, setFilters] = useState<DiscoverySearchFilters>(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState<DiscoverySearchFilters>(() => ({
+    ...DEFAULT_FILTERS,
+    country: presetFilter?.country || 'all',
+    product: presetFilter?.product || 'all',
+  }));
+
+  useEffect(() => {
+    if (presetFilter?.country || presetFilter?.product) {
+      setFilters((prev) => ({
+        ...prev,
+        country: presetFilter.country || prev.country,
+        product: presetFilter.product || prev.product,
+      }));
+    }
+  }, [presetFilter]);
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);

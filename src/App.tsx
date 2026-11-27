@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
+import { CompanyProfileOnboardingPage } from './components/company-onboarding/CompanyProfileOnboardingPage';
 import { ExecutiveDashboard } from './components/dashboard/ExecutiveDashboard';
-import { HermesAssistantDrawer } from './components/intelligence/HermesAssistantDrawer';
 import { AppShell } from './components/layout/AppShell';
 import { BuyerProfilePage } from './components/lead-intelligence/BuyerProfilePage';
 import { DiscoverBuyersPage } from './components/lead-intelligence/DiscoverBuyersPage';
@@ -12,6 +12,23 @@ import { LeadSourcesPage } from './components/lead-intelligence/LeadSourcesPage'
 import { LeadsDatabasePage } from './components/lead-intelligence/LeadsDatabasePage';
 import { OutreachFollowUpsPage } from './components/lead-intelligence/OutreachFollowUpsPage';
 import { ResearchSettingsPage } from './components/lead-intelligence/ResearchSettingsPage';
+import { CompetitorOriginsPage } from './components/market-intelligence/CompetitorOriginsPage';
+import { CountriesDirectoryPage } from './components/market-intelligence/CountriesDirectoryPage';
+import { CountryProfilePage } from './components/market-intelligence/CountryProfilePage';
+import { ImportExportStatsPage } from './components/market-intelligence/ImportExportStatsPage';
+import { ImportRegulationsPage } from './components/market-intelligence/ImportRegulationsPage';
+import { MarketDashboardPage } from './components/market-intelligence/MarketDashboardPage';
+import { MarketOpportunitiesPage } from './components/market-intelligence/MarketOpportunitiesPage';
+import { MarketPricesPage } from './components/market-intelligence/MarketPricesPage';
+import { MarketReportsPage } from './components/market-intelligence/MarketReportsPage';
+import { PortsTradeRoutesPage } from './components/market-intelligence/PortsTradeRoutesPage';
+import { ProductDemandPage } from './components/market-intelligence/ProductDemandPage';
+import {
+  MarketSettingsPage,
+  ResearchSourcesPage,
+} from './components/market-intelligence/ResearchSourcesAndSettingsPages';
+import { SeasonalMarketCalendarPage } from './components/market-intelligence/SeasonalMarketCalendarPage';
+import { TariffsAgreementsPage } from './components/market-intelligence/TariffsAgreementsPage';
 import { ModulePlaceholderPage } from './components/modules/ModulePlaceholderPage';
 import { CertificationsPage } from './components/product-catalog/CertificationsPage';
 import { MarketRequirementsPage } from './components/product-catalog/MarketRequirementsPage';
@@ -28,8 +45,28 @@ import { ProductSpecsPage } from './components/product-catalog/ProductSpecsPage'
 import { QualityStandardsPage } from './components/product-catalog/QualityStandardsPage';
 import { SeasonalityCalendarPage } from './components/product-catalog/SeasonalityCalendarPage';
 import { VarietiesCultivarsPage } from './components/product-catalog/VarietiesCultivarsPage';
-import { getModuleById } from './config/modules';
+import { SalesInquiriesPage } from './components/sales-orders/SalesInquiriesPage';
+import { getModuleById, MODULE_REGISTRY } from './config/modules';
+import { getTranslations } from './i18n';
 import { INITIAL_NOTIFICATIONS } from './data/sampleErpData';
+import {
+  approveStagedEditRequest,
+  BuyerInquiryCreatePayload,
+  cancelStagedEditRequest,
+  confirmCompanyProfileById,
+  createBuyerInquiryRequest,
+  deleteBuyerInquiryRequest,
+  deleteCompanyProfileById,
+  fetchBuyerInquiries,
+  fetchCompanyProfilesSnapshot,
+  readCachedCompanyProfiles,
+  saveCompanyDraftProgress,
+  SaveCompanyDraftPatch,
+  saveStagedEditRequest,
+  selectCompanyProfile,
+  StagedEditPatchPayload,
+  startEmptyCompanyDraft,
+} from './services/companyOnboardingService';
 import {
   fetchExecutiveDashboard,
   listCompanies,
@@ -49,6 +86,11 @@ import {
   updateRiskCategoryAndRecalculate,
 } from './services/leadIntelligenceService';
 import {
+  calculateOpportunityAssessment,
+  createInitialMarketIntelligenceState,
+  MarketIntelligenceState,
+} from './services/marketIntelligenceService';
+import {
   approveSpecification,
   cloneSpecificationToNewVersion,
   createInitialProductCatalogState,
@@ -56,25 +98,95 @@ import {
   ProductCatalogState,
 } from './services/productCatalogService';
 import {
+  fetchHermesStatus,
+  verifyHermesControlsRequest,
+} from './services/hermesStatusService';
+import {
+  BuyerInquiryRecord,
+  CompanyProfilesStoreSnapshot,
+} from './types/companyOnboarding';
+import {
   CurrencyCode,
   ExecutiveDashboardPayload,
   FulfillmentMode,
   Locale,
   NotificationItem,
 } from './types/domain';
+import {
+  DataClassificationMode,
+  HermesStatusPayload,
+  ScopedRecordRef,
+} from './types/hermes';
 import { BuyerCompany, Lead } from './types/leadIntelligence';
 import { ModuleId } from './types/navigation';
 import { Product, ProductSpecification } from './types/productCatalog';
+
+function resolveInitialModuleId(): ModuleId {
+  if (typeof window !== 'undefined') {
+    const pathname = window.location.pathname;
+    const matched = MODULE_REGISTRY.find((m) => m.routePath === pathname);
+    if (matched) {
+      return matched.id;
+    }
+    const saved = window.localStorage.getItem('smart_ai_trader_active_module');
+    if (saved && MODULE_REGISTRY.some((m) => m.id === saved)) {
+      return saved as ModuleId;
+    }
+  }
+  return 'executive_dashboard';
+}
 
 export default function App() {
   const companies = listCompanies();
 
   const [locale, setLocale] = useState<Locale>('en');
-  const [activeModuleId, setActiveModuleId] = useState<ModuleId>(
-    'executive_dashboard'
+  const [activeModuleId, setActiveModuleId] = useState<ModuleId>(() =>
+    resolveInitialModuleId()
   );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  const [hermesStatus, setHermesStatus] = useState<HermesStatusPayload | null>(
+    null
+  );
+  const [hermesChecking, setHermesChecking] = useState(true);
+  const [hermesVerifyingControls, setHermesVerifyingControls] = useState(false);
+  const [dataScope, setDataScope] =
+    useState<DataClassificationMode>('test_data');
+  const [moduleScopes, setModuleScopes] = useState<
+    Partial<Record<ModuleId, ScopedRecordRef>>
+  >({});
+
+  const updateModuleScope = (moduleId: ModuleId, nextScope: ScopedRecordRef) => {
+    setModuleScopes((prev) => {
+      const existing = prev[moduleId];
+      if (
+        existing &&
+        existing.recordType === nextScope.recordType &&
+        existing.recordId === nextScope.recordId &&
+        existing.taskType === nextScope.taskType &&
+        existing.label === nextScope.label &&
+        existing.exporterProfileId === nextScope.exporterProfileId &&
+        JSON.stringify(existing.openDraftSnapshot ?? null) ===
+          JSON.stringify(nextScope.openDraftSnapshot ?? null)
+      ) {
+        return prev;
+      }
+      return { ...prev, [moduleId]: nextScope };
+    });
+  };
+
+  // Exporter Company Onboarding Drafts State (starts strictly empty when none exist)
+  const [companyProfilesSnapshot, setCompanyProfilesSnapshot] =
+    useState<CompanyProfilesStoreSnapshot>(() => readCachedCompanyProfiles());
+  const [onboardingLoading, setOnboardingLoading] = useState(true);
+  const [onboardingSaving, setOnboardingSaving] = useState(false);
+  const [onboardingError, setOnboardingError] = useState<string | null>(null);
+  const [buyerInquiries, setBuyerInquiries] = useState<BuyerInquiryRecord[]>([]);
+  const [inquiriesLoading, setInquiriesLoading] = useState(true);
+  const [inquiriesSaving, setInquiriesSaving] = useState(false);
 
   const [activeCompanyId, setActiveCompanyId] = useState<string>(
     companies[0].id
@@ -90,10 +202,6 @@ export default function App() {
   const [notifications, setNotifications] = useState<NotificationItem[]>(
     INITIAL_NOTIFICATIONS
   );
-  const [hermesOpen, setHermesOpen] = useState(false);
-  const [hermesPrompt, setHermesPrompt] = useState<string | undefined>(
-    undefined
-  );
 
   const [dashboardPayload, setDashboardPayload] =
     useState<ExecutiveDashboardPayload | null>(null);
@@ -106,6 +214,11 @@ export default function App() {
   );
   const [selectedLeadId, setSelectedLeadId] = useState<string>('lead-001');
   const [selectedCaseId, setSelectedCaseId] = useState<string>('dd-001');
+  const [discoveryPreset, setDiscoveryPreset] = useState<{
+    country?: string;
+    product?: string;
+    opportunityTitle?: string;
+  } | null>(null);
 
   // Product Catalog & Agricultural Product Intelligence State
   const [productState, setProductState] = useState<ProductCatalogState>(() =>
@@ -113,6 +226,12 @@ export default function App() {
   );
   const [selectedProductId, setSelectedProductId] = useState<string>('prod-orange');
   const [selectedSpecId, setSelectedSpecId] = useState<string>('spec-orange-uk');
+
+  // Markets, Countries & International Trade Intelligence State
+  const [marketState, setMarketState] = useState<MarketIntelligenceState>(() =>
+    createInitialMarketIntelligenceState()
+  );
+  const [selectedCountryId, setSelectedCountryId] = useState<string>('cty-nl');
 
   // Single Source of Truth: sync active Product Catalog items & varieties into Lead Intelligence
   const syncedLeadState: LeadIntelligenceState = {
@@ -131,6 +250,294 @@ export default function App() {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
   }, [locale]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchCompanyProfilesSnapshot()
+      .then((snapshot) => {
+        if (!cancelled) {
+          setCompanyProfilesSnapshot(snapshot);
+          setOnboardingError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setOnboardingError(
+            err instanceof Error ? err.message : 'Unable to load saved company profiles.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setOnboardingLoading(false);
+      });
+
+    fetchBuyerInquiries()
+      .then((list) => {
+        if (!cancelled) setBuyerInquiries(list);
+      })
+      .catch(() => {
+        // leave empty if unavailable
+      })
+      .finally(() => {
+        if (!cancelled) setInquiriesLoading(false);
+      });
+
+    fetchHermesStatus()
+      .then((statusPayload) => {
+        if (!cancelled) setHermesStatus(statusPayload);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHermesStatus({
+            status: 'unreachable',
+            configured: false,
+            reachable: false,
+            runtimeKind: 'unconfigured',
+            capabilities: {
+              runSubmission: false,
+              runEvents: false,
+              chatCompletions: false,
+              responses: false,
+              idempotencyKey: false,
+              streaming: false,
+            },
+            missingRequiredCapabilities: ['run_submission', 'run_events'],
+            controlsVerification: {
+              verified: false,
+              checkedAt: null,
+              terminalToolBlocked: false,
+              fileToolBlocked: false,
+              webToolBlocked: false,
+              summary: 'Backend Hermes status unreachable.',
+            },
+            userMessage: 'AI is unavailable right now',
+            adminMessage: null,
+            checkedAt: new Date().toISOString(),
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setHermesChecking(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleRefreshHermesStatus = async () => {
+    setHermesChecking(true);
+    try {
+      const next = await fetchHermesStatus();
+      setHermesStatus(next);
+    } catch {
+      setHermesStatus((prev) => ({
+        status: 'unreachable',
+        configured: prev?.configured ?? false,
+        reachable: false,
+        runtimeKind: 'unconfigured',
+        capabilities: {
+          runSubmission: false,
+          runEvents: false,
+          chatCompletions: false,
+          responses: false,
+          idempotencyKey: false,
+          streaming: false,
+        },
+        missingRequiredCapabilities: ['run_submission', 'run_events'],
+        controlsVerification: prev?.controlsVerification ?? {
+          verified: false,
+          checkedAt: null,
+          terminalToolBlocked: false,
+          fileToolBlocked: false,
+          webToolBlocked: false,
+          summary: 'Backend Hermes status unreachable.',
+        },
+        userMessage: 'AI is unavailable right now',
+        adminMessage: null,
+        checkedAt: new Date().toISOString(),
+      }));
+    } finally {
+      setHermesChecking(false);
+    }
+  };
+
+  const handleVerifyHermesControls = async () => {
+    setHermesVerifyingControls(true);
+    try {
+      const next = await verifyHermesControlsRequest();
+      setHermesStatus(next);
+    } catch {
+      await handleRefreshHermesStatus();
+    } finally {
+      setHermesVerifyingControls(false);
+    }
+  };
+
+  const activeCompanyProfile =
+    companyProfilesSnapshot.profiles.find(
+      (p) => p.id === companyProfilesSnapshot.activeProfileId
+    ) ??
+    companyProfilesSnapshot.profiles[0] ??
+    null;
+
+  const navigateToModule = (targetId: ModuleId) => {
+    setActiveModuleId(targetId);
+    if (typeof window !== 'undefined') {
+      const mod = getModuleById(targetId);
+      window.localStorage.setItem('smart_ai_trader_active_module', targetId);
+      if (window.location.pathname !== mod.routePath) {
+        window.history.replaceState(null, '', mod.routePath);
+      }
+    }
+  };
+
+  const handleStartEmptyCompanyDraft = async () => {
+    setOnboardingSaving(true);
+    setOnboardingError(null);
+    try {
+      const res = await startEmptyCompanyDraft();
+      setCompanyProfilesSnapshot(res.snapshot);
+      navigateToModule('company_settings');
+    } catch (err) {
+      setOnboardingError(
+        err instanceof Error ? err.message : 'Unable to start empty draft.'
+      );
+    } finally {
+      setOnboardingSaving(false);
+    }
+  };
+
+  const handleSaveCompanyDraftStep = async (
+    profileId: string,
+    patch: SaveCompanyDraftPatch
+  ) => {
+    setOnboardingSaving(true);
+    setOnboardingError(null);
+    try {
+      const res = await saveCompanyDraftProgress(profileId, patch);
+      setCompanyProfilesSnapshot(res.snapshot);
+    } catch (err) {
+      setOnboardingError(
+        err instanceof Error ? err.message : 'Unable to save draft answer.'
+      );
+    } finally {
+      setOnboardingSaving(false);
+    }
+  };
+
+  const handleSelectCompanyProfile = async (profileId: string) => {
+    setOnboardingSaving(true);
+    setOnboardingError(null);
+    try {
+      const snapshot = await selectCompanyProfile(profileId);
+      setCompanyProfilesSnapshot(snapshot);
+    } catch (err) {
+      setOnboardingError(
+        err instanceof Error ? err.message : 'Unable to select company profile.'
+      );
+    } finally {
+      setOnboardingSaving(false);
+    }
+  };
+
+  const handleDeleteCompanyProfile = async (profileId: string) => {
+    setOnboardingSaving(true);
+    setOnboardingError(null);
+    try {
+      const snapshot = await deleteCompanyProfileById(profileId);
+      setCompanyProfilesSnapshot(snapshot);
+    } catch (err) {
+      setOnboardingError(
+        err instanceof Error ? err.message : 'Unable to delete company profile.'
+      );
+    } finally {
+      setOnboardingSaving(false);
+    }
+  };
+
+  const handleConfirmCompanyProfile = async (profileId: string) => {
+    setOnboardingSaving(true);
+    setOnboardingError(null);
+    try {
+      const res = await confirmCompanyProfileById(profileId);
+      setCompanyProfilesSnapshot(res.snapshot);
+    } catch (err) {
+      setOnboardingError(
+        err instanceof Error ? err.message : 'Unable to confirm company profile.'
+      );
+    } finally {
+      setOnboardingSaving(false);
+    }
+  };
+
+  const handleStartOrUpdateStagedEdit = async (
+    profileId: string,
+    payload: StagedEditPatchPayload
+  ) => {
+    setOnboardingSaving(true);
+    setOnboardingError(null);
+    try {
+      const res = await saveStagedEditRequest(profileId, payload);
+      setCompanyProfilesSnapshot(res.snapshot);
+    } catch (err) {
+      setOnboardingError(
+        err instanceof Error ? err.message : 'Unable to save staged edit.'
+      );
+    } finally {
+      setOnboardingSaving(false);
+    }
+  };
+
+  const handleApproveStagedEdit = async (profileId: string) => {
+    setOnboardingSaving(true);
+    setOnboardingError(null);
+    try {
+      const res = await approveStagedEditRequest(profileId);
+      setCompanyProfilesSnapshot(res.snapshot);
+    } catch (err) {
+      setOnboardingError(
+        err instanceof Error ? err.message : 'Unable to approve staged edit.'
+      );
+    } finally {
+      setOnboardingSaving(false);
+    }
+  };
+
+  const handleCancelStagedEdit = async (profileId: string) => {
+    setOnboardingSaving(true);
+    setOnboardingError(null);
+    try {
+      const res = await cancelStagedEditRequest(profileId);
+      setCompanyProfilesSnapshot(res.snapshot);
+    } catch (err) {
+      setOnboardingError(
+        err instanceof Error ? err.message : 'Unable to cancel staged edit.'
+      );
+    } finally {
+      setOnboardingSaving(false);
+    }
+  };
+
+  const handleCreateBuyerInquiry = async (input: BuyerInquiryCreatePayload) => {
+    setInquiriesSaving(true);
+    try {
+      const res = await createBuyerInquiryRequest(input);
+      setBuyerInquiries(res.inquiries);
+    } finally {
+      setInquiriesSaving(false);
+    }
+  };
+
+  const handleDeleteBuyerInquiry = async (inquiryId: string) => {
+    setInquiriesSaving(true);
+    try {
+      const next = await deleteBuyerInquiryRequest(inquiryId);
+      setBuyerInquiries(next);
+    } finally {
+      setInquiriesSaving(false);
+    }
+  };
 
   const loadDashboard = async () => {
     setLoading(true);
@@ -165,25 +572,62 @@ export default function App() {
     }
   };
 
-  const handleOpenHermes = (promptText?: string) => {
-    setHermesPrompt(promptText);
-    setHermesOpen(true);
-  };
-
   const handleSelectModule = (id: ModuleId) => {
     if (id === 'lead_generation') {
-      setActiveModuleId('lg_dashboard');
+      navigateToModule('lg_dashboard');
       return;
     }
     if (id === 'buyer_due_diligence') {
-      setActiveModuleId('lg_due_diligence');
+      navigateToModule('lg_due_diligence');
       return;
     }
     if (id === 'products_catalog') {
-      setActiveModuleId('pc_dashboard');
+      navigateToModule('pc_dashboard');
       return;
     }
-    setActiveModuleId(id);
+    if (id === 'markets_pricing') {
+      navigateToModule('mi_dashboard');
+      return;
+    }
+    navigateToModule(id);
+  };
+
+  const handleOpenCountryProfile = (countryId: string) => {
+    setSelectedCountryId(countryId);
+    setActiveModuleId('mi_country_profile');
+  };
+
+  const handleConvertOpportunityToLead = (oppId: string) => {
+    const opp = marketState.opportunities.find((o) => o.id === oppId);
+    if (!opp) return;
+    const country = marketState.countries.find((c) => c.id === opp.countryId);
+    const taskId = opp.convertedLeadTaskId ?? `LD-TSK-${Date.now().toString().slice(-4)}`;
+    const nowIso = new Date().toISOString();
+
+    setMarketState((prev) => ({
+      ...prev,
+      opportunities: prev.opportunities.map((o) =>
+        o.id === oppId ? { ...o, convertedLeadTaskId: taskId, updatedAt: nowIso.slice(0, 10) } : o
+      ),
+      history: [
+        {
+          id: `mhist-${Date.now()}`,
+          countryId: opp.countryId,
+          actor: 'Commercial Team',
+          eventType: 'opportunity_converted_to_lead',
+          summary: `Converted opportunity "${opp.title}" to Lead Discovery task ${taskId}.`,
+          timestampIso: nowIso,
+        },
+        ...prev.history,
+      ],
+    }));
+
+    setDiscoveryPreset({
+      country: country?.name,
+      product: opp.productName,
+      opportunityTitle: opp.title,
+    });
+    setActiveModuleId('lg_discover');
   };
 
   const handleOpenProductDetail = (productId: string) => {
@@ -341,6 +785,8 @@ export default function App() {
             payload={dashboardPayload}
             loading={loading}
             error={error}
+            activeCompanyProfile={activeCompanyProfile}
+            onStartCompanyProfile={handleStartEmptyCompanyDraft}
             onChangeTimeframe={setTimeframe}
             onChangeFulfillmentFilter={setFulfillmentFilter}
             onResetFilters={() => {
@@ -349,7 +795,6 @@ export default function App() {
             }}
             onRetry={loadDashboard}
             onNavigateModule={handleSelectModule}
-            onOpenHermesWithPrompt={handleOpenHermes}
           />
         );
 
@@ -374,6 +819,7 @@ export default function App() {
             locale={locale}
             currency={currency}
             state={syncedLeadState}
+            presetFilter={discoveryPreset}
             onNavigate={handleSelectModule}
             onViewCompany={handleViewCompany}
             onStartDueDiligence={handleStartDueDiligence}
@@ -1063,56 +1509,419 @@ export default function App() {
           />
         );
 
+      case 'markets_pricing':
+      case 'mi_dashboard':
+        return (
+          <MarketDashboardPage
+            locale={locale}
+            state={marketState}
+            leadState={syncedLeadState}
+            onNavigate={handleSelectModule}
+            onOpenCountryProfile={handleOpenCountryProfile}
+            onOpenBuyerProfile={handleViewCompany}
+          />
+        );
+
+      case 'mi_countries':
+        return (
+          <CountriesDirectoryPage
+            locale={locale}
+            state={marketState}
+            catalogProducts={productState.products}
+            onNavigate={handleSelectModule}
+            onOpenCountryProfile={handleOpenCountryProfile}
+            onAddCountry={(country) =>
+              setMarketState((prev) => ({
+                ...prev,
+                countries: [country, ...prev.countries],
+              }))
+            }
+          />
+        );
+
+      case 'mi_country_profile':
+        return (
+          <CountryProfilePage
+            locale={locale}
+            state={marketState}
+            leadState={syncedLeadState}
+            selectedCountryId={selectedCountryId}
+            onSelectCountryId={setSelectedCountryId}
+            onNavigate={handleSelectModule}
+            onOpenBuyerProfile={handleViewCompany}
+            onConvertOpportunityToLead={handleConvertOpportunityToLead}
+          />
+        );
+
+      case 'mi_opportunities':
+        return (
+          <MarketOpportunitiesPage
+            locale={locale}
+            state={marketState}
+            onNavigate={handleSelectModule}
+            onUpdateOpportunityDimensions={(oppId, dimensions, analystNotes, saved) => {
+              const evalRes = calculateOpportunityAssessment(
+                dimensions,
+                marketState.settings.minimumCompletenessForTierAPct
+              );
+              const today = new Date().toISOString().slice(0, 10);
+              setMarketState((prev) => ({
+                ...prev,
+                opportunities: prev.opportunities.map((o) =>
+                  o.id === oppId
+                    ? {
+                        ...o,
+                        analystNotes,
+                        saved,
+                        dataCompletenessPct: evalRes.completenessPct,
+                        attractivenessTier: evalRes.tier,
+                        updatedAt: today,
+                      }
+                    : o
+                ),
+                opportunityScores: prev.opportunityScores.map((sc) =>
+                  sc.opportunityId === oppId
+                    ? {
+                        ...sc,
+                        dimensions,
+                        rawWeightedScore: evalRes.rawWeightedScore,
+                        completenessRatio: evalRes.completenessRatio,
+                        adjustedAttractivenessScore: evalRes.adjustedAttractivenessScore,
+                        tier: evalRes.tier,
+                      }
+                    : sc
+                ),
+              }));
+            }}
+            onConvertOpportunityToLead={handleConvertOpportunityToLead}
+          />
+        );
+
+      case 'mi_demand':
+        return (
+          <ProductDemandPage
+            locale={locale}
+            state={marketState}
+            onNavigate={handleSelectModule}
+            onOpenCountryProfile={handleOpenCountryProfile}
+          />
+        );
+
+      case 'mi_trade_stats':
+        return (
+          <ImportExportStatsPage
+            locale={locale}
+            state={marketState}
+            onNavigate={handleSelectModule}
+            onOpenCountryProfile={handleOpenCountryProfile}
+          />
+        );
+
+      case 'mi_competitors':
+        return (
+          <CompetitorOriginsPage
+            locale={locale}
+            state={marketState}
+            onNavigate={handleSelectModule}
+            onOpenCountryProfile={handleOpenCountryProfile}
+          />
+        );
+
+      case 'mi_prices':
+        return (
+          <MarketPricesPage
+            locale={locale}
+            state={marketState}
+            onNavigate={handleSelectModule}
+            onAddPriceObservation={(obs) =>
+              setMarketState((prev) => ({
+                ...prev,
+                prices: [obs, ...prev.prices],
+                history: [
+                  {
+                    id: `mhist-${Date.now()}`,
+                    countryId: obs.countryId,
+                    actor: 'Commercial Pricing Analyst',
+                    eventType: 'price_recorded',
+                    summary: `Recorded ${obs.priceType} for ${obs.productName} ($${obs.normalizedUsdPerKg}/kg USD).`,
+                    timestampIso: new Date().toISOString(),
+                  },
+                  ...prev.history,
+                ],
+              }))
+            }
+          />
+        );
+
+      case 'mi_seasonality':
+        return (
+          <SeasonalMarketCalendarPage
+            locale={locale}
+            state={marketState}
+            onNavigate={handleSelectModule}
+          />
+        );
+
+      case 'mi_regulations':
+        return (
+          <ImportRegulationsPage
+            locale={locale}
+            state={marketState}
+            onNavigate={handleSelectModule}
+            onVerifyRegulation={(regId) => {
+              const today = new Date().toISOString().slice(0, 10);
+              const nextDue = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+              setMarketState((prev) => ({
+                ...prev,
+                regulations: prev.regulations.map((r) =>
+                  r.id === regId
+                    ? {
+                        ...r,
+                        verificationState: 'verified',
+                        isOutdatedAlert: false,
+                        lastVerifiedDate: today,
+                        reviewDueDate: nextDue,
+                      }
+                    : r
+                ),
+              }));
+            }}
+            onAddRegulation={(reg) =>
+              setMarketState((prev) => ({
+                ...prev,
+                regulations: [reg, ...prev.regulations],
+              }))
+            }
+          />
+        );
+
+      case 'mi_tariffs':
+        return (
+          <TariffsAgreementsPage
+            locale={locale}
+            state={marketState}
+            onNavigate={handleSelectModule}
+            onToggleTariffFlag={(tariffId, flag) =>
+              setMarketState((prev) => ({
+                ...prev,
+                tariffs: prev.tariffs.map((tr) =>
+                  tr.id === tariffId ? { ...tr, [flag]: !tr[flag] } : tr
+                ),
+              }))
+            }
+          />
+        );
+
+      case 'mi_ports_routes':
+        return (
+          <PortsTradeRoutesPage
+            locale={locale}
+            state={marketState}
+            onNavigate={handleSelectModule}
+          />
+        );
+
+      case 'mi_reports':
+        return (
+          <MarketReportsPage
+            locale={locale}
+            state={marketState}
+            onNavigate={handleSelectModule}
+            onSaveNewReport={(rep) =>
+              setMarketState((prev) => ({
+                ...prev,
+                reports: [rep, ...prev.reports],
+                history: [
+                  {
+                    id: `mhist-${Date.now()}`,
+                    countryId: rep.countryId,
+                    actor: rep.preparedBy,
+                    eventType: 'report_generated',
+                    summary: `Generated ${rep.reportCode} (${rep.sections.length} sections).`,
+                    timestampIso: new Date().toISOString(),
+                  },
+                  ...prev.history,
+                ],
+              }))
+            }
+            onApproveReport={(reportId, approverName) =>
+              setMarketState((prev) => ({
+                ...prev,
+                reports: prev.reports.map((r) =>
+                  r.id === reportId
+                    ? {
+                        ...r,
+                        approvalStatus: 'approved',
+                        approvedBy: approverName,
+                        updatedAt: new Date().toISOString().slice(0, 10),
+                      }
+                    : r
+                ),
+              }))
+            }
+          />
+        );
+
+      case 'mi_sources':
+        return (
+          <ResearchSourcesPage
+            locale={locale}
+            state={marketState}
+            onNavigate={handleSelectModule}
+          />
+        );
+
+      case 'mi_settings':
+        return (
+          <MarketSettingsPage
+            locale={locale}
+            state={marketState}
+            onNavigate={handleSelectModule}
+            onUpdateSettings={(patch) =>
+              setMarketState((prev) => ({
+                ...prev,
+                settings: { ...prev.settings, ...patch },
+              }))
+            }
+          />
+        );
+
+      case 'sales_export_orders':
+        return (
+          <SalesInquiriesPage
+            locale={locale}
+            profiles={companyProfilesSnapshot.profiles}
+            activeProfileId={companyProfilesSnapshot.activeProfileId}
+            inquiries={buyerInquiries}
+            loading={inquiriesLoading}
+            saving={inquiriesSaving}
+            hermesStatus={hermesStatus}
+            dataScope={dataScope}
+            onScopeChange={(scope) =>
+              updateModuleScope('sales_export_orders', scope)
+            }
+            onNavigateModule={handleSelectModule}
+            onCreateInquiry={handleCreateBuyerInquiry}
+            onDeleteInquiry={handleDeleteBuyerInquiry}
+          />
+        );
+
+      case 'company_settings':
+        return (
+          <CompanyProfileOnboardingPage
+            locale={locale}
+            profiles={companyProfilesSnapshot.profiles}
+            activeProfile={activeCompanyProfile}
+            loading={onboardingLoading}
+            saving={onboardingSaving}
+            serverError={onboardingError}
+            hermesStatus={hermesStatus}
+            dataScope={dataScope}
+            onScopeChange={(scope) =>
+              updateModuleScope('company_settings', scope)
+            }
+            onStartEmptyDraft={handleStartEmptyCompanyDraft}
+            onSaveDraftStep={handleSaveCompanyDraftStep}
+            onConfirmProfile={handleConfirmCompanyProfile}
+            onStartOrUpdateStagedEdit={handleStartOrUpdateStagedEdit}
+            onApproveStagedEdit={handleApproveStagedEdit}
+            onCancelStagedEdit={handleCancelStagedEdit}
+            onSelectProfile={handleSelectCompanyProfile}
+            onDeleteProfile={handleDeleteCompanyProfile}
+          />
+        );
+
       default:
         return (
           <ModulePlaceholderPage
             locale={locale}
             module={getModuleById(activeModuleId)}
-            onReturnDashboard={() => setActiveModuleId('executive_dashboard')}
-            onAskHermes={(promptText) => handleOpenHermes(promptText)}
+            onReturnDashboard={() => navigateToModule('executive_dashboard')}
           />
         );
     }
   };
 
-  return (
-    <>
-      <AppShell
-        locale={locale}
-        activeModuleId={activeModuleId}
-        sidebarCollapsed={sidebarCollapsed}
-        mobileMenuOpen={mobileMenuOpen}
-        companies={companies}
-        activeCompany={activeCompany}
-        branches={branches}
-        activeBranchId={activeBranchId}
-        currency={currency}
-        globalSearch={globalSearch}
-        notifications={notifications}
-        onToggleSidebarCollapse={() => setSidebarCollapsed((v) => !v)}
-        onSetMobileMenuOpen={setMobileMenuOpen}
-        onSelectModule={handleSelectModule}
-        onChangeLocale={setLocale}
-        onChangeCompany={handleChangeCompany}
-        onChangeBranch={setActiveBranchId}
-        onChangeCurrency={setCurrency}
-        onChangeGlobalSearch={setGlobalSearch}
-        onMarkAllNotificationsRead={() =>
-          setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+  const activeModuleTitle = getTranslations(locale).modules[activeModuleId].title;
+  const activeScope: ScopedRecordRef =
+    moduleScopes[activeModuleId] ??
+    (activeModuleId === 'company_settings'
+      ? {
+          recordType: 'company_profile',
+          recordId: activeCompanyProfile?.id ?? 'no-profile',
+          taskType:
+            activeCompanyProfile?.status === 'draft'
+              ? 'profile_start'
+              : 'profile_review',
+          screenName: activeModuleTitle,
+          label: activeCompanyProfile
+            ? activeCompanyProfile.companyName.status === 'answered' &&
+              activeCompanyProfile.companyName.value
+              ? activeCompanyProfile.companyName.value
+              : 'Company Draft'
+            : 'Company Profile',
+          exporterProfileId:
+            activeCompanyProfile?.status === 'confirmed'
+              ? activeCompanyProfile.id
+              : null,
         }
-        onOpenHermes={() => handleOpenHermes()}
-      >
-        {renderModuleContent()}
-      </AppShell>
+      : activeModuleId === 'sales_export_orders'
+        ? {
+            recordType: 'buyer_inquiry',
+            recordId: 'new-inquiry',
+            taskType: 'inquiry_assist',
+            screenName: activeModuleTitle,
+            label: activeModuleTitle,
+            exporterProfileId:
+              companyProfilesSnapshot.profiles.find(
+                (p) => p.status === 'confirmed'
+              )?.id ?? null,
+          }
+        : {
+            recordType: 'workspace',
+            recordId: activeModuleId,
+            taskType: 'workspace_assist',
+            screenName: activeModuleTitle,
+            label: activeModuleTitle,
+          });
 
-      <HermesAssistantDrawer
-        open={hermesOpen}
-        locale={locale}
-        companyId={activeCompany.id}
-        branchId={activeBranchId}
-        initialPrompt={hermesPrompt}
-        onClose={() => setHermesOpen(false)}
-      />
-    </>
+  return (
+    <AppShell
+      locale={locale}
+      activeModuleId={activeModuleId}
+      sidebarCollapsed={sidebarCollapsed}
+      mobileMenuOpen={mobileMenuOpen}
+      companies={companies}
+      activeCompany={activeCompany}
+      branches={branches}
+      activeBranchId={activeBranchId}
+      currency={currency}
+      globalSearch={globalSearch}
+      notifications={notifications}
+      assistantOpen={assistantOpen}
+      activeScope={activeScope}
+      hermesStatus={hermesStatus}
+      hermesChecking={hermesChecking}
+      hermesVerifyingControls={hermesVerifyingControls}
+      dataScope={dataScope}
+      onToggleAssistant={() => setAssistantOpen((v) => !v)}
+      onCloseAssistant={() => setAssistantOpen(false)}
+      onRefreshHermesStatus={handleRefreshHermesStatus}
+      onVerifyHermesControls={handleVerifyHermesControls}
+      onChangeDataScope={setDataScope}
+      onToggleSidebarCollapse={() => setSidebarCollapsed((v) => !v)}
+      onSetMobileMenuOpen={setMobileMenuOpen}
+      onSelectModule={handleSelectModule}
+      onChangeLocale={setLocale}
+      onChangeCompany={handleChangeCompany}
+      onChangeBranch={setActiveBranchId}
+      onChangeCurrency={setCurrency}
+      onChangeGlobalSearch={setGlobalSearch}
+      onMarkAllNotificationsRead={() =>
+        setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+      }
+    >
+      {renderModuleContent()}
+    </AppShell>
   );
 }

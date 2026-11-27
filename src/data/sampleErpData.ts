@@ -520,7 +520,7 @@ export const SAMPLE_ACTIVITIES: ActivityAuditEntry[] = [
     companyId: 'cmp-delta-horizon',
     branchId: 'unit-alex-hq',
     documentNumber: 'HRM-DFT-109',
-    actorName: 'Hermes Quotation Drafter',
+    actorName: 'Backend Quotation Drafter',
     actorType: 'hermes_draft',
     actionText: 'Submitted draft inquiry analysis & cost-sheet proposal for UK air-freighted strawberries (pending approval).',
     actionTextAr: 'تقديم مسودة تحليل استفسار وتكلفة الفراولة المبردة جواً للمملكة المتحدة (بانتظار الاعتماد).',
@@ -616,7 +616,7 @@ export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   },
   {
     id: 'not-3',
-    title: 'Hermes Agent Draft Ready (Demo)',
+    title: 'Backend Advisory Draft Ready (Demo)',
     detail: 'Air-freighted strawberry margin analysis prepared for review.',
     timeAgo: '2h ago',
     read: true,

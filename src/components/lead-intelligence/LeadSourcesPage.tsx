@@ -148,7 +148,7 @@ export function LeadSourcesPage({
               <option value="trade_directory">Trade Directory (API)</option>
               <option value="customs_feed">Customs Feed (API)</option>
               <option value="inbound_inquiry">Inbound Inquiry</option>
-              <option value="hermes_discovery">Hermes Discovery</option>
+              <option value="hermes_discovery">Automated Discovery (Backend API)</option>
             </Select>
             <Input
               value={statusNote}

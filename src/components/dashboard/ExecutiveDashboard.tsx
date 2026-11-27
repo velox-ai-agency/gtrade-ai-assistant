@@ -1,6 +1,8 @@
-import { Bot, FilePlus2 } from 'lucide-react';
+import { Building2, FilePlus2, Globe } from 'lucide-react';
 import { getTranslations } from '../../i18n';
+import { countCompletedSteps } from '../../services/companyOnboardingService';
 import { filterShipments } from '../../services/erpService';
+import { CompanyOnboardingProfile } from '../../types/companyOnboarding';
 import {
   CurrencyCode,
   ExecutiveDashboardPayload,
@@ -27,12 +29,13 @@ interface ExecutiveDashboardProps {
   payload: ExecutiveDashboardPayload | null;
   loading: boolean;
   error: string | null;
+  activeCompanyProfile?: CompanyOnboardingProfile | null;
+  onStartCompanyProfile?: () => Promise<void> | void;
   onChangeTimeframe: (tf: '30d' | '90d' | 'ytd') => void;
   onChangeFulfillmentFilter: (mode: FulfillmentMode | 'all') => void;
   onResetFilters: () => void;
   onRetry: () => void;
   onNavigateModule: (id: ModuleId) => void;
-  onOpenHermesWithPrompt: (prompt?: string) => void;
 }
 
 export function ExecutiveDashboard({
@@ -44,12 +47,13 @@ export function ExecutiveDashboard({
   payload,
   loading,
   error,
+  activeCompanyProfile = null,
+  onStartCompanyProfile,
   onChangeTimeframe,
   onChangeFulfillmentFilter,
   onResetFilters,
   onRetry,
   onNavigateModule,
-  onOpenHermesWithPrompt,
 }: ExecutiveDashboardProps) {
   const t = getTranslations(locale);
 
@@ -133,24 +137,85 @@ export function ExecutiveDashboard({
           <Button
             variant="outline"
             size="sm"
-            onClick={() =>
-              onOpenHermesWithPrompt(
-                'Analyze our pending citrus and strawberry export inquiries for margin and cold-chain readiness.'
-              )
-            }
+            onClick={() => onNavigateModule('mi_dashboard')}
           >
-            <FilePlus2 className="h-3.5 w-3.5" />
-            <span>{t.dashboard.newInquiryAction}</span>
+            <Globe className="h-3.5 w-3.5" />
+            <span>{t.modules.markets_pricing.title}</span>
           </Button>
 
           <Button
             variant="default"
             size="sm"
-            onClick={() => onOpenHermesWithPrompt()}
+            onClick={() => onNavigateModule('sales_export_orders')}
           >
-            <Bot className="h-3.5 w-3.5" />
-            <span>{t.topBar.askHermes}</span>
+            <FilePlus2 className="h-3.5 w-3.5" />
+            <span>{t.dashboard.newInquiryAction}</span>
           </Button>
+        </div>
+      </div>
+
+      {/* Company Profile Onboarding Strip */}
+      <div className="flex flex-col gap-3 rounded-lg border border-[#E2E8F0] bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F2942]">
+            <Building2 className="h-4 w-4" />
+          </div>
+          <div className="min-w-0 text-xs">
+            {!activeCompanyProfile ? (
+              <div className="font-semibold text-[#0F172A]">
+                {t.companyOnboarding.dashboardBannerEmpty}
+              </div>
+            ) : activeCompanyProfile.status === 'draft' ? (
+              <div className="font-semibold text-[#0F172A]">
+                {t.companyOnboarding.dashboardBannerDraft
+                  .replace(
+                    '{answered}',
+                    String(countCompletedSteps(activeCompanyProfile))
+                  )
+                  .replace(
+                    '{step}',
+                    activeCompanyProfile.currentStep === 'review'
+                      ? t.companyOnboarding.questions.review.prompt
+                      : t.companyOnboarding.fields[activeCompanyProfile.currentStep]
+                  )}
+              </div>
+            ) : (
+              <div className="font-semibold text-[#0F172A]">
+                {t.companyOnboarding.dashboardBannerConfirmed.replace(
+                  '{name}',
+                  activeCompanyProfile.companyName.value ||
+                    t.companyOnboarding.untitledCompany
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="shrink-0">
+          {!activeCompanyProfile ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                onStartCompanyProfile
+                  ? void onStartCompanyProfile()
+                  : onNavigateModule('company_settings')
+              }
+            >
+              <span>{t.companyOnboarding.startButton}</span>
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onNavigateModule('company_settings')}
+            >
+              <span>
+                {activeCompanyProfile.status === 'draft'
+                  ? t.companyOnboarding.resumeDraftButton
+                  : t.companyOnboarding.viewProfileButton}
+              </span>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -205,7 +270,6 @@ export function ExecutiveDashboard({
             locale={locale}
             insights={payload.aiInsights}
             onNavigateModule={onNavigateModule}
-            onOpenHermesWithPrompt={onOpenHermesWithPrompt}
           />
         </div>
       </div>

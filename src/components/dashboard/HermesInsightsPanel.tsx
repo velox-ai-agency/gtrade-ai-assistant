@@ -1,4 +1,4 @@
-import { AlertTriangle, Bot, Compass, TrendingUp } from 'lucide-react';
+import { AlertTriangle, Compass, Cpu, TrendingUp } from 'lucide-react';
 import { getTranslations } from '../../i18n';
 import { HermesInsightItem, Locale } from '../../types/domain';
 import { ModuleId } from '../../types/navigation';
@@ -14,14 +14,12 @@ interface HermesInsightsPanelProps {
   locale: Locale;
   insights: HermesInsightItem[];
   onNavigateModule: (id: ModuleId) => void;
-  onOpenHermesWithPrompt: (prompt: string) => void;
 }
 
 export function HermesInsightsPanel({
   locale,
   insights,
   onNavigateModule,
-  onOpenHermesWithPrompt,
 }: HermesInsightsPanelProps) {
   const t = getTranslations(locale);
 
@@ -30,7 +28,7 @@ export function HermesInsightsPanel({
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
           <CardTitle>{t.dashboard.sections.insightsTitle}</CardTitle>
-          <Bot className="h-4 w-4 text-[#0D9488] shrink-0" />
+          <Cpu className="h-4 w-4 text-[#0D9488] shrink-0" />
         </div>
         <CardDescription>
           {t.dashboard.sections.insightsSubtitle}
@@ -49,9 +47,11 @@ export function HermesInsightsPanel({
                   ) : (
                     <Compass className="h-3.5 w-3.5 text-[#0F2942]" />
                   )}
-                  <span>{ins.agentName}</span>
+                  <span>
+                    {ins.agentName.replace(/Hermes\s*/gi, 'Backend ')}
+                  </span>
                 </span>
-                <span className="font-mono text-[#64748B]">Demo Draft</span>
+                <span className="font-mono text-[#64748B]">Backend Brief</span>
               </div>
 
               <p className="text-xs font-semibold text-[#0F172A]">
@@ -67,16 +67,9 @@ export function HermesInsightsPanel({
                   onClick={() =>
                     onNavigateModule(ins.targetModuleId as ModuleId)
                   }
-                  className="font-semibold text-[#0F2942] hover:underline"
-                >
-                  {ins.proposedActionLabel}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenHermesWithPrompt(ins.title)}
                   className="font-semibold text-[#0D9488] hover:underline"
                 >
-                  {t.dashboard.sections.sendToHermes}
+                  {ins.proposedActionLabel}
                 </button>
               </div>
             </div>

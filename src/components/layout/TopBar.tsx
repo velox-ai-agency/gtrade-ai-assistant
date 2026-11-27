@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import {
   Bell,
-  Bot,
   ChevronRight,
   Globe,
   Menu,
   Search,
+  Sparkles,
   User,
 } from 'lucide-react';
 import { getModuleById, MODULE_REGISTRY } from '../../config/modules';
@@ -40,7 +40,8 @@ interface TopBarProps {
   onChangeCurrency: (curr: CurrencyCode) => void;
   onChangeGlobalSearch: (query: string) => void;
   onMarkAllNotificationsRead: () => void;
-  onOpenHermes: () => void;
+  assistantOpen: boolean;
+  onToggleAssistant: () => void;
 }
 
 export function TopBar({
@@ -61,7 +62,8 @@ export function TopBar({
   onChangeCurrency,
   onChangeGlobalSearch,
   onMarkAllNotificationsRead,
-  onOpenHermes,
+  assistantOpen,
+  onToggleAssistant,
 }: TopBarProps) {
   const t = getTranslations(locale);
   const currentModule = getModuleById(activeModuleId);
@@ -157,15 +159,17 @@ export function TopBar({
             </button>
           </div>
 
-          {/* Hermes Quick Trigger */}
+          {/* Side Assistant Toggle */}
           <Button
-            variant="secondary"
+            type="button"
+            variant={assistantOpen ? 'secondary' : 'outline'}
             size="sm"
-            onClick={onOpenHermes}
-            className="h-8"
+            onClick={onToggleAssistant}
+            data-testid="toggle-assistant-btn"
+            className="h-8 text-xs"
           >
-            <Bot className="h-3.5 w-3.5" />
-            <span>{t.topBar.askHermes}</span>
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>{t.hermesAssistant.toggleButton}</span>
           </Button>
 
           {/* Notifications Dropdown */}

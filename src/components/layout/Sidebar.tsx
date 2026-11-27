@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {
+  ArrowLeftRight,
   Award,
   BadgeCheck,
   BarChart3,
@@ -16,6 +17,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Database,
+  DollarSign,
   Factory,
   FileBadge,
   FileCheck2,
@@ -28,8 +30,10 @@ import {
   LayoutDashboard,
   Mail,
   Package,
+  Percent,
   Radar,
   Ruler,
+  Scale,
   ScanBarcode,
   ScrollText,
   Search,
@@ -40,6 +44,7 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   Sprout,
+  TrendingUp,
   UserCog,
   Users,
   Warehouse,
@@ -54,6 +59,7 @@ import { Locale } from '../../types/domain';
 import { ModuleId } from '../../types/navigation';
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  ArrowLeftRight,
   Award,
   BadgeCheck,
   BarChart3,
@@ -67,6 +73,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   ClipboardCheck,
   ClipboardList,
   Database,
+  DollarSign,
   Factory,
   FileBadge,
   FileCheck2,
@@ -79,8 +86,10 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard,
   Mail,
   Package,
+  Percent,
   Radar,
   Ruler,
+  Scale,
   ScanBarcode,
   ScrollText,
   Search,
@@ -91,6 +100,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   ShoppingBag,
   SlidersHorizontal,
   Sprout,
+  TrendingUp,
   UserCog,
   Users,
   Warehouse,
@@ -122,9 +132,12 @@ export function Sidebar({
     activeModuleId === 'lead_generation' || activeModuleId.startsWith('lg_');
   const isInProductModule =
     activeModuleId === 'products_catalog' || activeModuleId.startsWith('pc_');
+  const isInMarketModule =
+    activeModuleId === 'markets_pricing' || activeModuleId.startsWith('mi_');
   const [expandedMenus, setExpandedMenus] = React.useState<Record<string, boolean>>({
     lead_generation: true,
     products_catalog: true,
+    markets_pricing: true,
   });
 
   const handleSelect = (id: ModuleId) => {
@@ -213,13 +226,15 @@ export function Sidebar({
                   const isActive =
                     activeModuleId === mod.id ||
                     (mod.id === 'lead_generation' && isInLeadModule) ||
-                    (mod.id === 'products_catalog' && isInProductModule);
+                    (mod.id === 'products_catalog' && isInProductModule) ||
+                    (mod.id === 'markets_pricing' && isInMarketModule);
                   const showChildren =
                     childModules.length > 0 &&
                     !isCollapsed &&
                     (Boolean(expandedMenus[mod.id]) ||
                       (mod.id === 'lead_generation' && isInLeadModule) ||
-                      (mod.id === 'products_catalog' && isInProductModule));
+                      (mod.id === 'products_catalog' && isInProductModule) ||
+                      (mod.id === 'markets_pricing' && isInMarketModule));
                   const label = t.modules[mod.id].title;
 
                   return (
@@ -237,7 +252,9 @@ export function Sidebar({
                                 ? 'lg_dashboard'
                                 : mod.id === 'products_catalog'
                                   ? 'pc_dashboard'
-                                  : mod.id
+                                  : mod.id === 'markets_pricing'
+                                    ? 'mi_dashboard'
+                                    : mod.id
                             );
                           } else {
                             handleSelect(mod.id);
@@ -284,7 +301,9 @@ export function Sidebar({
                               (sub.id === 'lg_leads' &&
                                 activeModuleId === 'lg_buyer_profile') ||
                               (sub.id === 'pc_master' &&
-                                activeModuleId === 'pc_product_detail');
+                                activeModuleId === 'pc_product_detail') ||
+                              (sub.id === 'mi_countries' &&
+                                activeModuleId === 'mi_country_profile');
                             const subLabel = t.modules[sub.id].title;
 
                             return (
@@ -324,7 +343,7 @@ export function Sidebar({
         {/* Footer Architecture Scope */}
         {!isCollapsed && (
           <div className="shrink-0 border-t border-[#1B324B] px-4 py-3 text-[11px] text-slate-400">
-            <div className="font-medium text-slate-300">Phase 03 · Product PIM Active</div>
+            <div className="font-medium text-slate-300">Phase 04 · Market Intel Active</div>
             <div className="mt-0.5 text-slate-400">
               {MODULE_REGISTRY.filter((m) => m.status === 'implemented').length} active ·{' '}
               {MODULE_REGISTRY.filter((m) => !m.hiddenInSidebar).length} nav routes

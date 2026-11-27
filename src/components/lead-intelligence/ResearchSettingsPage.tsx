@@ -71,7 +71,7 @@ export function ResearchSettingsPage({
       connected: state.settings.externalConnectors.emailVerificationApi,
     },
     {
-      name: 'Live Hermes Buyer Intelligence LLM Orchestrator',
+      name: 'Backend Buyer Intelligence LLM Orchestrator',
       connected: state.settings.externalConnectors.liveHermesAgent,
     },
   ];

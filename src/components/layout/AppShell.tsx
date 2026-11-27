@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { getModuleById } from '../../config/modules';
 import { getTranslations } from '../../i18n';
 import {
   CurrencyCode,
@@ -7,7 +8,13 @@ import {
   OrgBranchUnit,
   TenantCompany,
 } from '../../types/domain';
+import {
+  DataClassificationMode,
+  HermesStatusPayload,
+  ScopedRecordRef,
+} from '../../types/hermes';
 import { ModuleId } from '../../types/navigation';
+import { SideAssistantPanel } from '../assistant/SideAssistantPanel';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 
@@ -23,6 +30,17 @@ interface AppShellProps {
   currency: CurrencyCode;
   globalSearch: string;
   notifications: NotificationItem[];
+  assistantOpen: boolean;
+  activeScope: ScopedRecordRef;
+  hermesStatus: HermesStatusPayload | null;
+  hermesChecking: boolean;
+  hermesVerifyingControls: boolean;
+  dataScope: DataClassificationMode;
+  onToggleAssistant: () => void;
+  onCloseAssistant: () => void;
+  onRefreshHermesStatus: () => Promise<void>;
+  onVerifyHermesControls: () => Promise<void>;
+  onChangeDataScope: (mode: DataClassificationMode) => void;
   onToggleSidebarCollapse: () => void;
   onSetMobileMenuOpen: (open: boolean) => void;
   onSelectModule: (id: ModuleId) => void;
@@ -32,7 +50,6 @@ interface AppShellProps {
   onChangeCurrency: (curr: CurrencyCode) => void;
   onChangeGlobalSearch: (q: string) => void;
   onMarkAllNotificationsRead: () => void;
-  onOpenHermes: () => void;
   children: React.ReactNode;
 }
 
@@ -48,6 +65,17 @@ export function AppShell({
   currency,
   globalSearch,
   notifications,
+  assistantOpen,
+  activeScope,
+  hermesStatus,
+  hermesChecking,
+  hermesVerifyingControls,
+  dataScope,
+  onToggleAssistant,
+  onCloseAssistant,
+  onRefreshHermesStatus,
+  onVerifyHermesControls,
+  onChangeDataScope,
   onToggleSidebarCollapse,
   onSetMobileMenuOpen,
   onSelectModule,
@@ -57,10 +85,10 @@ export function AppShell({
   onChangeCurrency,
   onChangeGlobalSearch,
   onMarkAllNotificationsRead,
-  onOpenHermes,
   children,
 }: AppShellProps) {
   const t = getTranslations(locale);
+  const currentModule = getModuleById(activeModuleId);
 
   return (
     <div className="min-h-screen flex bg-[#F8FAFC] text-[#0F172A]">
@@ -93,7 +121,8 @@ export function AppShell({
           onChangeCurrency={onChangeCurrency}
           onChangeGlobalSearch={onChangeGlobalSearch}
           onMarkAllNotificationsRead={onMarkAllNotificationsRead}
-          onOpenHermes={onOpenHermes}
+          assistantOpen={assistantOpen}
+          onToggleAssistant={onToggleAssistant}
         />
 
         {/* Honest Sample-Data & Architecture Notice */}
@@ -101,9 +130,26 @@ export function AppShell({
           <div className="mx-auto max-w-[1440px]">{t.demoNotice}</div>
         </div>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
-          {children}
-        </main>
+        <div className="flex min-h-0 flex-1">
+          <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 min-w-0">
+            {children}
+          </main>
+
+          <SideAssistantPanel
+            locale={locale}
+            open={assistantOpen}
+            screenName={t.modules[currentModule.id].title}
+            activeScope={activeScope}
+            hermesStatus={hermesStatus}
+            checkingStatus={hermesChecking}
+            verifyingControls={hermesVerifyingControls}
+            dataScope={dataScope}
+            onChangeDataScope={onChangeDataScope}
+            onRefreshStatus={onRefreshHermesStatus}
+            onVerifyControls={onVerifyHermesControls}
+            onClose={onCloseAssistant}
+          />
+        </div>
       </div>
     </div>
   );

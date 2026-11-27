@@ -15,14 +15,12 @@ interface ModulePlaceholderPageProps {
   locale: Locale;
   module: ModuleDefinition;
   onReturnDashboard: () => void;
-  onAskHermes: (prompt: string) => void;
 }
 
 export function ModulePlaceholderPage({
   locale,
   module,
   onReturnDashboard,
-  onAskHermes,
 }: ModulePlaceholderPageProps) {
   const t = getTranslations(locale);
   const copy = t.modules[module.id];
@@ -56,18 +54,6 @@ export function ModulePlaceholderPage({
           <Button variant="outline" size="sm" onClick={onReturnDashboard}>
             <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
             <span>{t.placeholder.returnToDashboard}</span>
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() =>
-              onAskHermes(
-                `Explain the planned API contracts and agent workflow for ${copy.title}.`
-              )
-            }
-          >
-            <Bot className="h-3.5 w-3.5" />
-            <span>{t.placeholder.askHermesAboutModule}</span>
           </Button>
         </div>
       </div>
