@@ -4,10 +4,13 @@ import {
   CompanyProfilesStoreSnapshot,
   CompanyProfileValuesSnapshot,
   ExtractInquiryResponse,
+  IncotermPricingInputs,
+  ItemSpecMismatch,
   MarketsAnswerField,
   OnboardingFieldKey,
   OnboardingStepId,
   ProductsAnswerField,
+  SellableItemRecord,
   StringAnswerField,
 } from '../types/companyOnboarding';
 import { DataClassificationMode } from '../types/hermes';
@@ -289,34 +292,130 @@ export interface BuyerInquiryCreatePayload {
   incoterm?: string;
   specialRequirements?: string;
   notes?: string;
+  offeredItemId?: string | null;
+  pricingInputs?: Partial<IncotermPricingInputs>;
   extractionUsedAi?: boolean;
   extractionModel?: string | null;
 }
 
 export async function extractBuyerInquiryRequest(input: {
+  operationId?: string | null;
   rawText: string;
   exporterProfileId?: string;
   inquiryId?: string;
   openDraftSnapshot?: Record<string, unknown> | null;
   dataScope?: DataClassificationMode;
 }): Promise<ExtractInquiryResponse> {
+  const { parseHermesApiError } = await import('./hermesStatusService');
   const res = await fetch('/api/inquiries/extract', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as {
-      message?: string;
-      error?: string;
-    };
-    const err = new Error(
-      body.message || 'Unable to extract buyer inquiry requirements.'
+    throw await parseHermesApiError(
+      res,
+      'Unable to extract buyer inquiry requirements.'
     );
-    (err as Error & { code?: string }).code = body.error;
-    throw err;
   }
   return (await res.json()) as ExtractInquiryResponse;
+}
+
+export async function fetchSellableItemsRequest(): Promise<SellableItemRecord[]> {
+  const res = await fetch('/api/sellable-items');
+  if (!res.ok) {
+    throw new Error('Failed to load sellable items catalog.');
+  }
+  const data = (await res.json()) as { items: SellableItemRecord[] };
+  return Array.isArray(data.items) ? data.items : [];
+}
+
+export async function createSellableItemRequest(input: {
+  product: string;
+  variety: string;
+  grade: string;
+  size: string;
+  packaging: string;
+}): Promise<{ item: SellableItemRecord; items: SellableItemRecord[] }> {
+  const res = await fetch('/api/sellable-items', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(body.message || 'Unable to save sellable item.');
+  }
+  return (await res.json()) as {
+    item: SellableItemRecord;
+    items: SellableItemRecord[];
+  };
+}
+
+export async function loadTestSellableItemsRequest(): Promise<{
+  addedCount: number;
+  items: SellableItemRecord[];
+}> {
+  const res = await fetch('/api/sellable-items/load-test-data', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(body.message || 'Unable to load test data items.');
+  }
+  return (await res.json()) as {
+    addedCount: number;
+    items: SellableItemRecord[];
+  };
+}
+
+export async function deleteSellableItemRequest(
+  itemId: string
+): Promise<SellableItemRecord[]> {
+  const res = await fetch(`/api/sellable-items/${encodeURIComponent(itemId)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    throw new Error('Unable to remove sellable item.');
+  }
+  const data = (await res.json()) as { items: SellableItemRecord[] };
+  return Array.isArray(data.items) ? data.items : [];
+}
+
+export async function explainItemPricingRequest(
+  inquiryId: string,
+  dataScope: DataClassificationMode = 'test_data'
+): Promise<{
+  verified: boolean;
+  explanationText: string;
+  unverifiedNumbers: string[];
+  mismatches: ItemSpecMismatch[];
+  readiness: { blocked: boolean; missingInputs: string[] };
+  runtimeKind: string;
+}> {
+  const res = await fetch(
+    `/api/inquiries/${encodeURIComponent(inquiryId)}/explain-item-pricing`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dataScope }),
+    }
+  );
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(
+      body.message || 'Unable to generate item and pricing explanation right now.'
+    );
+  }
+  return (await res.json()) as {
+    verified: boolean;
+    explanationText: string;
+    unverifiedNumbers: string[];
+    mismatches: ItemSpecMismatch[];
+    readiness: { blocked: boolean; missingInputs: string[] };
+    runtimeKind: string;
+  };
 }
 
 export async function createBuyerInquiryRequest(
@@ -342,6 +441,30 @@ export async function createBuyerInquiryRequest(
   };
 }
 
+export async function updateBuyerInquiryRequest(
+  inquiryId: string,
+  patch: Partial<BuyerInquiryCreatePayload>
+): Promise<{ inquiry: BuyerInquiryRecord; inquiries: BuyerInquiryRecord[] }> {
+  const res = await fetch(`/api/inquiries/${encodeURIComponent(inquiryId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as {
+      message?: string;
+      error?: string;
+    };
+    const err = new Error(body.message || 'Unable to update buyer inquiry.');
+    (err as Error & { code?: string }).code = body.error;
+    throw err;
+  }
+  return (await res.json()) as {
+    inquiry: BuyerInquiryRecord;
+    inquiries: BuyerInquiryRecord[];
+  };
+}
+
 export async function deleteBuyerInquiryRequest(
   inquiryId: string
 ): Promise<BuyerInquiryRecord[]> {
@@ -353,6 +476,143 @@ export async function deleteBuyerInquiryRequest(
   }
   const data = (await res.json()) as { inquiries: BuyerInquiryRecord[] };
   return Array.isArray(data.inquiries) ? data.inquiries : [];
+}
+
+export async function computeInquiryPriceRequest(
+  inquiryId: string
+): Promise<{ inquiry: BuyerInquiryRecord }> {
+  const res = await fetch(
+    `/api/inquiries/${encodeURIComponent(inquiryId)}/compute-price`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' } }
+  );
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as {
+      message?: string;
+      error?: string;
+      missingInputs?: string[];
+    };
+    const err = new Error(body.message || 'Unable to compute price.');
+    (err as Error & { code?: string; missingInputs?: string[] }).code = body.error;
+    (err as Error & { missingInputs?: string[] }).missingInputs = body.missingInputs;
+    throw err;
+  }
+  return (await res.json()) as { inquiry: BuyerInquiryRecord };
+}
+
+export async function draftQuotationRequest(input: {
+  inquiryId: string;
+  operationId?: string | null;
+  dataScope: DataClassificationMode;
+}): Promise<{
+  inquiry: BuyerInquiryRecord;
+  draftText: string;
+  operationId?: string;
+  attemptId?: string;
+  isPartial?: boolean;
+  partialNotice?: string;
+}> {
+  const res = await fetch(
+    `/api/inquiries/${encodeURIComponent(input.inquiryId)}/quotation/draft`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        operationId: input.operationId ?? null,
+        dataScope: input.dataScope,
+      }),
+    }
+  );
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    const err = new Error(
+      typeof body.message === 'string' ? body.message : 'AI is unavailable right now'
+    );
+    Object.assign(err, {
+      statusCode: res.status,
+      code: body.error,
+      operationId: body.operationId,
+      attemptId: body.attemptId,
+      attemptStatus: body.attemptStatus,
+      recoveryAction: body.recoveryAction,
+      retryAfterSeconds: body.retryAfterSeconds,
+      retryAvailableAt: body.retryAvailableAt,
+    });
+    throw err;
+  }
+  return (await res.json()) as {
+    inquiry: BuyerInquiryRecord;
+    draftText: string;
+    operationId?: string;
+    attemptId?: string;
+    isPartial?: boolean;
+    partialNotice?: string;
+  };
+}
+
+export async function saveQuotationDraftRequest(
+  inquiryId: string,
+  draftText: string,
+  options?: { source?: 'manual_edit' | 'assistant_proposal'; proposalId?: string }
+): Promise<{ inquiry: BuyerInquiryRecord }> {
+  const res = await fetch(
+    `/api/inquiries/${encodeURIComponent(inquiryId)}/quotation/draft`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        draftText,
+        source: options?.source,
+        proposalId: options?.proposalId,
+      }),
+    }
+  );
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(body.message || 'Unable to save quotation draft.');
+  }
+  return (await res.json()) as { inquiry: BuyerInquiryRecord };
+}
+
+export async function checkQuotationConsistencyRequest(
+  inquiryId: string
+): Promise<{ inquiry: BuyerInquiryRecord }> {
+  const res = await fetch(
+    `/api/inquiries/${encodeURIComponent(inquiryId)}/quotation/check-consistency`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' } }
+  );
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(body.message || 'Unable to run consistency check.');
+  }
+  return (await res.json()) as { inquiry: BuyerInquiryRecord };
+}
+
+export async function approveQuotationRequest(
+  inquiryId: string
+): Promise<{ inquiry: BuyerInquiryRecord }> {
+  const res = await fetch(
+    `/api/inquiries/${encodeURIComponent(inquiryId)}/quotation/approve`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' } }
+  );
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(body.message || 'Unable to approve quotation.');
+  }
+  return (await res.json()) as { inquiry: BuyerInquiryRecord };
+}
+
+export async function createNewQuotationVersionRequest(
+  inquiryId: string
+): Promise<{ inquiry: BuyerInquiryRecord; newVersion: number }> {
+  const res = await fetch(
+    `/api/inquiries/${encodeURIComponent(inquiryId)}/quotation/new-version`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' } }
+  );
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(body.message || 'Unable to create new quotation version.');
+  }
+  return (await res.json()) as { inquiry: BuyerInquiryRecord; newVersion: number };
 }
 
 export interface StagedEditPatchPayload {

@@ -20,32 +20,82 @@ import {
   CreateBuyerInquiryInput,
   deleteBuyerInquiry,
   readInquiriesStore,
+  updateBuyerInquiry,
+  UpdateBuyerInquiryInput,
 } from './server/inquiriesStore';
-import { extractBuyerInquiryFromEmail } from './server/inquiryExtractor';
+import {
+  createSellableItem,
+  CreateSellableItemInput,
+  deleteSellableItem,
+  explainInquiryItemPricingWithVerification,
+  loadLabeledTestSellableItems,
+  readSellableItemsStore,
+} from './server/sellableItemsStore';
+import {
+  approveInquiryQuotation,
+  computeInquiryPriceInCode,
+  createNewQuotationVersion,
+  runQuotationConsistencyCheck,
+  saveQuotationDraftEdit,
+} from './server/pricingQuotationEngine';
 import {
   BACKEND_MARKET_INTELLIGENCE_SKILLS,
   MarketIntelligenceRunRequest,
   runBackendHermesMarketAgent,
 } from './server/hermesEngine';
 import {
-  callHermesBackend,
   checkHermesHealthAndCapabilities,
   verifyHermesRuntimeControls,
 } from './server/hermesClient';
+import { buildScopedContextPacket } from './server/contextPacketBuilder';
+import { readConversationForRecord } from './server/assistantConversationStore';
 import {
-  buildScopedContextPacket,
-  formatContextPacketForPrompt,
-} from './server/contextPacketBuilder';
+  applyStoredProposal,
+  confirmPartialProposal,
+  dismissStoredProposal,
+} from './server/proposalValidator';
 import {
-  appendConversationTurn,
-  readConversationForRecord,
-} from './server/assistantConversationStore';
+  getOperationById,
+  listOperationsForRecord,
+  prepareOperationForAction,
+} from './server/hermesOperationsStore';
 import {
-  AssistantConversationMessage,
+  checkStatusOnExistingOperation,
+  runNewTrackedOperation,
+  startRetryNewAttemptOnOperation,
+  stopOperationById,
+} from './server/hermesOperationExecutor';
+import {
+  getSystemRuntimeSettingsPayload,
+  updateSystemRuntimeSettings,
+} from './server/systemSettingsStore';
+import {
+  createAutomationWorkflow,
+  createCustomPlaybookSkill,
+  decideAgentTaskRun,
+  getPhase07State,
+  runSpecialistAgentTask,
+  testCustomSkillExecution,
+  triggerAutomationWorkflow,
+  updateAutomationWorkflow,
+  updateCustomPlaybookSkillVersion,
+  updatePromptPolicySettings,
+  updateSpecialistAgent,
+} from './server/phase07Store';
+import {
   DataClassificationMode,
+  HermesOperationKind,
   ScopedRecordType,
   ScopedTaskType,
 } from './src/types/hermes';
+import {
+  AiPromptPolicySettings,
+  CustomPlaybookSkill,
+  ErpDomainEventType,
+  SpecialistAgentId,
+  WorkflowChannel,
+} from './src/types/phase07';
+import { UpdateSystemRuntimeSettingsInput } from './src/types/systemSettings';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -55,13 +105,19 @@ export function createApp() {
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', async (_req: Request, res: Response) => {
-    const hermes = await checkHermesHealthAndCapabilities();
+    const [hermes, runtime, phase07] = await Promise.all([
+      checkHermesHealthAndCapabilities(),
+      getSystemRuntimeSettingsPayload(),
+      getPhase07State().catch(() => null),
+    ]);
     res.json({
       ok: true,
       service: 'smart-ai-trader-backend',
-      mode: 'test-prototype-local-json',
+      mode: runtime.effective.mode,
+      activeAiEngine: runtime.effective.activeAiEngine,
+      activeDatabaseEngine: runtime.effective.activeDatabaseEngine,
       capabilities: {
-        postgresqlConnected: false,
+        postgresqlConnected: runtime.secretsReadiness.hasDatabaseUrl,
         authenticationConnected: false,
         hermesBackendEngine: true,
         hermesConfigured: hermes.configured,
@@ -71,11 +127,64 @@ export function createApp() {
         hermesCapabilities: hermes.capabilities,
         hermesControlsVerified: hermes.controlsVerification.verified,
         companyDraftPersistenceConnected: true,
-        n8nConnected: false,
+        n8nConnected: Boolean(
+          phase07?.workflows.some((w) => w.enabled && Boolean(w.webhookUrl)) ||
+            phase07?.secretsReadiness.hasWebhookSigningSecret
+        ),
       },
       message:
-        'Single-user TEST prototype backend active. Hermes AI runs strictly from the server.',
+        'Smart AI Trader backend active. All AI calls and secrets run strictly on the server.',
     });
+  });
+
+  // System Configuration: Demo / Live AI & Database Runtime Settings (never returns or accepts API keys)
+  app.get('/api/settings/runtime', async (_req: Request, res: Response) => {
+    try {
+      const payload = await getSystemRuntimeSettingsPayload();
+      res.json(payload);
+    } catch (err) {
+      res.status(500).json({
+        error: 'SETTINGS_READ_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to load system runtime settings.',
+      });
+    }
+  });
+
+  app.put('/api/settings/runtime', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as UpdateSystemRuntimeSettingsInput;
+      const updated = await updateSystemRuntimeSettings(body);
+      const status = await checkHermesHealthAndCapabilities();
+      res.json({ ...updated, status });
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'SETTINGS_UPDATE_ERROR',
+        message:
+          errObj.message || 'Unable to save system runtime settings.',
+      });
+    }
+  });
+
+  app.post('/api/settings/runtime/test-connection', async (_req: Request, res: Response) => {
+    try {
+      const [runtime, status] = await Promise.all([
+        getSystemRuntimeSettingsPayload(),
+        checkHermesHealthAndCapabilities(),
+      ]);
+      res.json({ runtime, status });
+    } catch (err) {
+      res.status(500).json({
+        error: 'SETTINGS_TEST_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to test active runtime connection.',
+      });
+    }
   });
 
   // US-0.1: Backend-only Hermes status, capabilities, and runtime controls verification (never exposes URL or key)
@@ -135,9 +244,225 @@ export function createApp() {
     }
   });
 
+  app.get('/api/hermes/operations', async (req: Request, res: Response) => {
+    try {
+      const recordTypeRaw = String(req.query.recordType ?? 'workspace');
+      const recordType: ScopedRecordType =
+        recordTypeRaw === 'company_profile' ||
+        recordTypeRaw === 'buyer_inquiry' ||
+        recordTypeRaw === 'quotation'
+          ? recordTypeRaw
+          : 'workspace';
+      const recordId =
+        typeof req.query.recordId === 'string' && req.query.recordId.trim()
+          ? req.query.recordId.trim()
+          : 'default';
+      const operations = await listOperationsForRecord(recordType, recordId);
+      res.json({ operations });
+    } catch (err) {
+      res.status(500).json({
+        error: 'OPERATIONS_READ_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to load Hermes operation history.',
+      });
+    }
+  });
+
+  app.post('/api/hermes/operations/init', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        kind?: HermesOperationKind;
+        actionLabel?: string;
+        requestedOperationId?: string | null;
+        screenName?: string;
+        dataScope?: DataClassificationMode;
+        recordType?: ScopedRecordType;
+        recordId?: string;
+        taskType?: ScopedTaskType;
+        exporterProfileId?: string | null;
+        openDraftSnapshot?: Record<string, unknown> | null;
+        message?: string;
+        rawText?: string;
+        prompt?: string;
+      };
+      const kind: HermesOperationKind =
+        body.kind === 'inquiry_extract' ||
+        body.kind === 'screen_hint' ||
+        body.kind === 'quote_draft' ||
+        body.kind === 'market_analyze'
+          ? body.kind
+          : 'assistant_ask';
+      const dataScope: DataClassificationMode =
+        body.dataScope === 'real_data' ? 'real_data' : 'test_data';
+      const recordType: ScopedRecordType =
+        body.recordType === 'company_profile' ||
+        body.recordType === 'buyer_inquiry' ||
+        body.recordType === 'quotation'
+          ? body.recordType
+          : 'workspace';
+      const recordId =
+        typeof body.recordId === 'string' && body.recordId.trim()
+          ? body.recordId.trim()
+          : 'default';
+      const taskType: ScopedTaskType =
+        body.taskType === 'profile_start' ||
+        body.taskType === 'profile_review' ||
+        body.taskType === 'inquiry_extract' ||
+        body.taskType === 'inquiry_assist' ||
+        body.taskType === 'quote_assist'
+          ? body.taskType
+          : 'workspace_assist';
+
+      const prep = await prepareOperationForAction({
+        requestedOperationId: body.requestedOperationId ?? null,
+        actionLabel: body.actionLabel,
+        requestSnapshot: {
+          kind,
+          screenName:
+            typeof body.screenName === 'string' && body.screenName.trim()
+              ? body.screenName.trim()
+              : 'Workspace',
+          dataScope,
+          recordType,
+          recordId,
+          taskType,
+          exporterProfileId: body.exporterProfileId ?? null,
+          openDraftSnapshot: body.openDraftSnapshot ?? null,
+          message: body.message,
+          rawText: body.rawText,
+          prompt: body.prompt,
+        },
+      });
+      res.json({
+        ok: true,
+        operation: prep.operation,
+        attempt: prep.attempt,
+        operationId: prep.operation.operationId,
+        attemptId: prep.attempt.attemptId,
+        idempotencyKey: prep.attempt.idempotencyKey,
+        createdNewOperationBecauseInputChanged:
+          prep.createdNewOperationBecauseInputChanged,
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: 'OPERATION_INIT_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to initialize Hermes operation.',
+      });
+    }
+  });
+
+  app.get('/api/hermes/operations/:id', async (req: Request, res: Response) => {
+    try {
+      const operation = await getOperationById(req.params.id);
+      if (!operation) {
+        res.status(404).json({
+          error: 'OPERATION_NOT_FOUND',
+          message: 'Operation not found.',
+        });
+        return;
+      }
+      res.json({ operation });
+    } catch (err) {
+      res.status(500).json({
+        error: 'OPERATION_READ_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to read operation status.',
+      });
+    }
+  });
+
+  app.post('/api/hermes/operations/:id/stop', async (req: Request, res: Response) => {
+    try {
+      const operation = await stopOperationById(req.params.id);
+      if (!operation) {
+        res.status(404).json({
+          error: 'OPERATION_NOT_FOUND',
+          message: 'Operation not found.',
+        });
+        return;
+      }
+      res.json({
+        ok: true,
+        status: 'cancelled',
+        message: 'stopped',
+        operation,
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: 'OPERATION_STOP_ERROR',
+        message:
+          err instanceof Error ? err.message : 'Unable to stop operation.',
+      });
+    }
+  });
+
+  app.post('/api/hermes/operations/:id/check-status', async (req: Request, res: Response) => {
+    try {
+      const result = await checkStatusOnExistingOperation(req.params.id);
+      res.json(result);
+    } catch (err) {
+      const errObj = err as Error & Record<string, unknown> & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 503).json({
+        error: errObj.code ?? 'HERMES_CHECK_STATUS_ERROR',
+        message: errObj.message || 'AI is unavailable right now',
+        operationId: errObj.operationId,
+        attemptId: errObj.attemptId,
+        runId: errObj.runId,
+        attemptStatus: errObj.attemptStatus,
+        recoveryAction: errObj.recoveryAction,
+        retryAfterSeconds: errObj.retryAfterSeconds,
+        retryAvailableAt: errObj.retryAvailableAt,
+        newOperationId: errObj.newOperationId,
+        newAttemptId: errObj.newAttemptId,
+        newIdempotencyKey: errObj.newIdempotencyKey,
+        malformedOutput: errObj.malformedOutput,
+        rawOutputNote: errObj.rawOutputNote,
+        operation: errObj.operation,
+      });
+    }
+  });
+
+  app.post('/api/hermes/operations/:id/retry', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as { allowUnknownExplicitRetry?: boolean };
+      const result = await startRetryNewAttemptOnOperation({
+        operationId: req.params.id,
+        allowUnknownExplicitRetry: Boolean(body.allowUnknownExplicitRetry),
+      });
+      res.json(result);
+    } catch (err) {
+      const errObj = err as Error & Record<string, unknown> & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 503).json({
+        error: errObj.code ?? 'HERMES_RETRY_ERROR',
+        message: errObj.message || 'AI is unavailable right now',
+        operationId: errObj.operationId,
+        attemptId: errObj.attemptId,
+        runId: errObj.runId,
+        attemptStatus: errObj.attemptStatus,
+        recoveryAction: errObj.recoveryAction,
+        retryAfterSeconds: errObj.retryAfterSeconds,
+        retryAvailableAt: errObj.retryAvailableAt,
+        newOperationId: errObj.newOperationId,
+        newAttemptId: errObj.newAttemptId,
+        newIdempotencyKey: errObj.newIdempotencyKey,
+        malformedOutput: errObj.malformedOutput,
+        rawOutputNote: errObj.rawOutputNote,
+        operation: errObj.operation,
+      });
+    }
+  });
+
   app.post('/api/hermes/assistant/ask', async (req: Request, res: Response) => {
     try {
       const body = (req.body ?? {}) as {
+        operationId?: string | null;
         message?: string;
         screenName?: string;
         dataScope?: DataClassificationMode;
@@ -184,8 +509,8 @@ export function createApp() {
               ? 'profile_start'
               : 'workspace_assist';
 
-      // Build authoritative backend scoped packet (blocks draft profile on quote/inquiry tasks; excludes all other records & keys)
-      const packet = await buildScopedContextPacket({
+      // Verify scoped packet before starting tracked operation when profile is unconfirmed
+      await buildScopedContextPacket({
         screenName,
         recordType,
         recordId,
@@ -195,64 +520,158 @@ export function createApp() {
         openDraftSnapshot: body.openDraftSnapshot ?? null,
       });
 
-      // Load ONLY prior turns for this exact recordType + recordId
-      const priorTurns = await readConversationForRecord(
-        packet.openRecord?.recordType ?? recordType,
-        packet.openRecord?.recordId ?? recordId
-      );
-      const recentTurns = priorTurns.slice(-6);
-      const historyBlock =
-        recentTurns.length > 0
-          ? [
-              '',
-              'PRIOR_RECORD_CONVERSATION (this record only):',
-              ...recentTurns.map(
-                (t) => `User: ${t.question}\nAssistant: ${t.reply}`
-              ),
-            ].join('\n')
-          : '';
-
-      const result = await callHermesBackend({
-        feature: 'run_submission',
-        dataScope,
-        systemPrompt:
-          'You are the side assistant inside Smart AI Trader (single-user export prototype). Answer strictly using ONLY the SCOPED_CONTEXT_PACKET provided by the backend. Never invent missing fields, prices, or records. Your output is always an AI suggestion.',
-        userPrompt: `${formatContextPacketForPrompt(packet)}${historyBlock}\n\nUser question: ${message}`,
-        sessionId: packet.sessionId,
+      const payload = await runNewTrackedOperation({
+        requestedOperationId: body.operationId ?? null,
+        requestSnapshot: {
+          kind: 'assistant_ask',
+          screenName,
+          dataScope,
+          recordType,
+          recordId,
+          taskType,
+          exporterProfileId: body.exporterProfileId ?? null,
+          openDraftSnapshot: body.openDraftSnapshot ?? null,
+          message,
+        },
       });
-
-      const savedMessage: AssistantConversationMessage = {
-        id: result.operationId,
-        recordType: packet.openRecord?.recordType ?? recordType,
-        recordId: packet.openRecord?.recordId ?? recordId,
-        taskType: packet.taskType,
-        sessionId: packet.sessionId,
-        scopeLabel: packet.scopeLabel,
-        question: message,
-        reply: result.text || 'No response text returned from Hermes.',
-        label: 'AI suggestion',
-        createdAt: new Date().toISOString(),
-      };
-      await appendConversationTurn(savedMessage);
-
-      res.json({
-        ok: true,
-        label: 'AI suggestion',
-        reply: savedMessage.reply,
-        operationId: result.operationId,
-        idempotencyKey: result.idempotencyKey,
-        runId: result.runId,
-        runtimeKind: result.runtimeKind,
-        dataScope,
-        scopeLabel: packet.scopeLabel,
-        sessionId: packet.sessionId,
-        message: savedMessage,
-      });
+      res.json(payload);
     } catch (err) {
-      const errObj = err as Error & { statusCode?: number; code?: string };
+      const errObj = err as Error & Record<string, unknown> & { statusCode?: number; code?: string };
       res.status(errObj.statusCode ?? 503).json({
         error: errObj.code ?? 'HERMES_ASSISTANT_ERROR',
         message: errObj.message || 'AI is unavailable right now',
+        operationId: errObj.operationId,
+        attemptId: errObj.attemptId,
+        runId: errObj.runId,
+        attemptStatus: errObj.attemptStatus,
+        recoveryAction: errObj.recoveryAction,
+        retryAfterSeconds: errObj.retryAfterSeconds,
+        retryAvailableAt: errObj.retryAvailableAt,
+        newOperationId: errObj.newOperationId,
+        newAttemptId: errObj.newAttemptId,
+        newIdempotencyKey: errObj.newIdempotencyKey,
+        malformedOutput: errObj.malformedOutput,
+        rawOutputNote: errObj.rawOutputNote,
+        operation: errObj.operation,
+      });
+    }
+  });
+
+  app.post('/api/hermes/proposals/:id/confirm-partial', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        recordType?: ScopedRecordType;
+        recordId?: string;
+      };
+      const recordType: ScopedRecordType =
+        body.recordType === 'company_profile' ||
+        body.recordType === 'buyer_inquiry' ||
+        body.recordType === 'quotation'
+          ? body.recordType
+          : 'buyer_inquiry';
+      const recordId =
+        typeof body.recordId === 'string' && body.recordId.trim()
+          ? body.recordId.trim()
+          : '';
+      if (!recordId) {
+        res.status(400).json({
+          error: 'VALIDATION_ERROR',
+          message: 'recordId is required to confirm a partial proposal.',
+        });
+        return;
+      }
+
+      const proposal = await confirmPartialProposal({
+        recordType,
+        recordId,
+        proposalId: req.params.id,
+      });
+      res.json({ ok: true, proposal });
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 500).json({
+        error: errObj.code ?? 'PROPOSAL_CONFIRM_ERROR',
+        message: errObj.message || 'Unable to confirm partial proposal.',
+      });
+    }
+  });
+
+  app.post('/api/hermes/proposals/:id/apply', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        recordType?: ScopedRecordType;
+        recordId?: string;
+        createNewVersion?: boolean;
+      };
+      const recordType: ScopedRecordType =
+        body.recordType === 'company_profile' ||
+        body.recordType === 'buyer_inquiry' ||
+        body.recordType === 'quotation'
+          ? body.recordType
+          : 'buyer_inquiry';
+      const recordId =
+        typeof body.recordId === 'string' && body.recordId.trim()
+          ? body.recordId.trim()
+          : '';
+      if (!recordId) {
+        res.status(400).json({
+          error: 'VALIDATION_ERROR',
+          message: 'recordId is required to apply a proposal.',
+        });
+        return;
+      }
+
+      const applied = await applyStoredProposal({
+        recordType,
+        recordId,
+        proposalId: req.params.id,
+        createNewVersion: Boolean(body.createNewVersion),
+      });
+      res.json({ ok: true, ...applied });
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 500).json({
+        error: errObj.code ?? 'PROPOSAL_APPLY_ERROR',
+        message: errObj.message || 'Unable to apply proposal.',
+      });
+    }
+  });
+
+  app.post('/api/hermes/proposals/:id/dismiss', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        recordType?: ScopedRecordType;
+        recordId?: string;
+      };
+      const recordType: ScopedRecordType =
+        body.recordType === 'company_profile' ||
+        body.recordType === 'buyer_inquiry' ||
+        body.recordType === 'quotation'
+          ? body.recordType
+          : 'buyer_inquiry';
+      const recordId =
+        typeof body.recordId === 'string' && body.recordId.trim()
+          ? body.recordId.trim()
+          : '';
+      if (!recordId) {
+        res.status(400).json({
+          error: 'VALIDATION_ERROR',
+          message: 'recordId is required to dismiss a proposal.',
+        });
+        return;
+      }
+
+      const proposal = await dismissStoredProposal({
+        recordType,
+        recordId,
+        proposalId: req.params.id,
+      });
+      res.json({ ok: true, proposal });
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 500).json({
+        error: errObj.code ?? 'PROPOSAL_DISMISS_ERROR',
+        message: errObj.message || 'Unable to dismiss proposal.',
       });
     }
   });
@@ -261,6 +680,7 @@ export function createApp() {
   app.post('/api/hermes/screen-hint', async (req: Request, res: Response) => {
     try {
       const body = (req.body ?? {}) as {
+        operationId?: string | null;
         screenName?: string;
         dataScope?: DataClassificationMode;
         recordType?: ScopedRecordType;
@@ -304,7 +724,7 @@ export function createApp() {
             ? 'Give a short, helpful hint for the current company onboarding step using only the draft answers so far (explicitly marked unconfirmed).'
             : 'Review this single open record and highlight any missing or incomplete fields as an advisory AI suggestion.';
 
-      const packet = await buildScopedContextPacket({
+      await buildScopedContextPacket({
         screenName,
         recordType,
         recordId,
@@ -314,32 +734,34 @@ export function createApp() {
         openDraftSnapshot: body.openDraftSnapshot ?? null,
       });
 
-      const result = await callHermesBackend({
-        feature: 'run_submission',
-        dataScope,
-        systemPrompt:
-          'You provide concise in-screen guidance inside Smart AI Trader (single-user export prototype). Rely ONLY on SCOPED_CONTEXT_PACKET. Never invent values or confirm unconfirmed drafts. Your output is always an AI suggestion.',
-        userPrompt: `${formatContextPacketForPrompt(packet)}\n\nTask: ${prompt}`,
-        sessionId: packet.sessionId,
+      const payload = await runNewTrackedOperation({
+        requestedOperationId: body.operationId ?? null,
+        requestSnapshot: {
+          kind: 'screen_hint',
+          screenName,
+          dataScope,
+          recordType,
+          recordId,
+          taskType,
+          exporterProfileId: body.exporterProfileId ?? null,
+          openDraftSnapshot: body.openDraftSnapshot ?? null,
+          prompt,
+        },
       });
-
-      res.json({
-        ok: true,
-        label: 'AI suggestion',
-        hint: result.text || 'No suggestion returned from Hermes.',
-        operationId: result.operationId,
-        idempotencyKey: result.idempotencyKey,
-        runId: result.runId,
-        runtimeKind: result.runtimeKind,
-        dataScope,
-        scopeLabel: packet.scopeLabel,
-        sessionId: packet.sessionId,
-      });
+      res.json(payload);
     } catch (err) {
-      const errObj = err as Error & { statusCode?: number; code?: string };
+      const errObj = err as Error & Record<string, unknown> & { statusCode?: number; code?: string };
       res.status(errObj.statusCode ?? 503).json({
         error: errObj.code ?? 'HERMES_SCREEN_HINT_ERROR',
         message: errObj.message || 'AI is unavailable right now',
+        operationId: errObj.operationId,
+        attemptId: errObj.attemptId,
+        runId: errObj.runId,
+        attemptStatus: errObj.attemptStatus,
+        recoveryAction: errObj.recoveryAction,
+        retryAfterSeconds: errObj.retryAfterSeconds,
+        retryAvailableAt: errObj.retryAvailableAt,
+        operation: errObj.operation,
       });
     }
   });
@@ -550,27 +972,70 @@ export function createApp() {
   app.post('/api/inquiries/extract', async (req: Request, res: Response) => {
     try {
       const body = (req.body ?? {}) as {
+        operationId?: string | null;
         rawText?: string;
         exporterProfileId?: string;
         inquiryId?: string;
         openDraftSnapshot?: Record<string, unknown> | null;
         dataScope?: DataClassificationMode;
       };
-      const result = await extractBuyerInquiryFromEmail({
-        rawText: body.rawText ?? '',
+      const rawText = typeof body.rawText === 'string' ? body.rawText.trim() : '';
+      if (!rawText) {
+        res.status(400).json({
+          error: 'EMPTY_INQUIRY_TEXT',
+          message: 'Please paste a buyer inquiry email before extracting.',
+        });
+        return;
+      }
+
+      const recordId = body.inquiryId?.trim() || 'draft-new';
+      await buildScopedContextPacket({
+        screenName: 'Buyer Inquiries & Quotations',
+        recordType: 'buyer_inquiry',
+        recordId,
+        taskType: 'inquiry_extract',
         exporterProfileId: body.exporterProfileId,
-        inquiryId: body.inquiryId,
-        openDraftSnapshot: body.openDraftSnapshot ?? null,
-        dataScope: body.dataScope === 'real_data' ? 'real_data' : 'test_data',
+        openDraftSnapshot: {
+          ...(body.openDraftSnapshot ?? {}),
+          rawEmailText: rawText,
+        },
+      });
+
+      const result = await runNewTrackedOperation({
+        requestedOperationId: body.operationId ?? null,
+        requestSnapshot: {
+          kind: 'inquiry_extract',
+          screenName: 'Buyer Inquiries & Quotations',
+          dataScope: body.dataScope === 'real_data' ? 'real_data' : 'test_data',
+          recordType: 'buyer_inquiry',
+          recordId,
+          taskType: 'inquiry_extract',
+          exporterProfileId: body.exporterProfileId ?? null,
+          openDraftSnapshot: body.openDraftSnapshot ?? null,
+          rawText,
+        },
       });
       res.json(result);
     } catch (err) {
-      const errObj = err as Error & { statusCode?: number; code?: string };
+      const errObj = err as Error & Record<string, unknown> & { statusCode?: number; code?: string };
       const status = errObj.statusCode ?? 502;
       res.status(status).json({
         error: errObj.code ?? 'INQUIRY_EXTRACT_ERROR',
         message:
           errObj.message || 'Unable to extract buyer inquiry requirements.',
+        operationId: errObj.operationId,
+        attemptId: errObj.attemptId,
+        runId: errObj.runId,
+        attemptStatus: errObj.attemptStatus,
+        recoveryAction: errObj.recoveryAction,
+        retryAfterSeconds: errObj.retryAfterSeconds,
+        retryAvailableAt: errObj.retryAvailableAt,
+        newOperationId: errObj.newOperationId,
+        newAttemptId: errObj.newAttemptId,
+        newIdempotencyKey: errObj.newIdempotencyKey,
+        malformedOutput: errObj.malformedOutput,
+        rawOutputNote: errObj.rawOutputNote,
+        operation: errObj.operation,
       });
     }
   });
@@ -589,6 +1054,23 @@ export function createApp() {
     }
   });
 
+  app.patch('/api/inquiries/:id', async (req: Request, res: Response) => {
+    try {
+      const result = await updateBuyerInquiry(req.params.id, {
+        ...(req.body as UpdateBuyerInquiryInput),
+        changeSource: 'manual_edit',
+      });
+      res.json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      const status = errObj.statusCode ?? 500;
+      res.status(status).json({
+        error: errObj.code ?? 'INQUIRY_UPDATE_ERROR',
+        message: errObj.message || 'Unable to update buyer inquiry.',
+      });
+    }
+  });
+
   app.delete('/api/inquiries/:id', async (req: Request, res: Response) => {
     try {
       const inquiries = await deleteBuyerInquiry(req.params.id);
@@ -597,6 +1079,236 @@ export function createApp() {
       res.status(500).json({
         error: 'STORAGE_WRITE_ERROR',
         message: err instanceof Error ? err.message : 'Unable to delete inquiry.',
+      });
+    }
+  });
+
+  // US-2.2 & US-2.2b: Sellable Items Catalog (empty by default) & Number-Verified Item/Pricing Intelligence
+  app.get('/api/sellable-items', async (_req: Request, res: Response) => {
+    try {
+      const items = await readSellableItemsStore();
+      res.json({ items });
+    } catch (err) {
+      res.status(500).json({
+        error: 'STORAGE_READ_ERROR',
+        message: err instanceof Error ? err.message : 'Unable to read sellable items catalog.',
+      });
+    }
+  });
+
+  app.post('/api/sellable-items', async (req: Request, res: Response) => {
+    try {
+      const result = await createSellableItem(req.body as CreateSellableItemInput);
+      res.status(201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'VALIDATION_ERROR',
+        message: errObj.message || 'Unable to define sellable item.',
+      });
+    }
+  });
+
+  app.post('/api/sellable-items/load-test-data', async (_req: Request, res: Response) => {
+    try {
+      const result = await loadLabeledTestSellableItems();
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({
+        error: 'STORAGE_WRITE_ERROR',
+        message: err instanceof Error ? err.message : 'Unable to load labeled test data items.',
+      });
+    }
+  });
+
+  app.delete('/api/sellable-items/:id', async (req: Request, res: Response) => {
+    try {
+      const items = await deleteSellableItem(req.params.id);
+      res.json({ items });
+    } catch (err) {
+      res.status(500).json({
+        error: 'STORAGE_WRITE_ERROR',
+        message: err instanceof Error ? err.message : 'Unable to delete sellable item.',
+      });
+    }
+  });
+
+  app.post('/api/inquiries/:id/explain-item-pricing', async (req: Request, res: Response) => {
+    try {
+      const inquiries = await readInquiriesStore();
+      const inquiry = inquiries.find((i) => i.id === req.params.id);
+      if (!inquiry) {
+        res.status(404).json({
+          error: 'NOT_FOUND',
+          message: 'Buyer inquiry not found.',
+        });
+        return;
+      }
+      const body = (req.body ?? {}) as { dataScope?: DataClassificationMode };
+      const explanation = await explainInquiryItemPricingWithVerification({
+        inquiry,
+        dataScope: body.dataScope,
+      });
+      res.json(explanation);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 502).json({
+        error: errObj.code ?? 'PRICING_EXPLANATION_ERROR',
+        message:
+          errObj.message ||
+          'Unable to generate item and pricing explanation right now.',
+      });
+    }
+  });
+
+  // US-2.3: Server-side code-only price computation (no AI calls)
+  app.post('/api/inquiries/:id/compute-price', async (req: Request, res: Response) => {
+    try {
+      const result = await computeInquiryPriceInCode(req.params.id);
+      res.json(result);
+    } catch (err) {
+      const errObj = err as Error & {
+        statusCode?: number;
+        code?: string;
+        missingInputs?: string[];
+      };
+      res.status(errObj.statusCode ?? 500).json({
+        error: errObj.code ?? 'PRICE_COMPUTATION_ERROR',
+        message: errObj.message || 'Unable to compute price.',
+        missingInputs: errObj.missingInputs ?? [],
+      });
+    }
+  });
+
+  // US-2.4: Quotation draft via Hermes (tracked operation) + manual edit + consistency check
+  app.post('/api/inquiries/:id/quotation/draft', async (req: Request, res: Response) => {
+    try {
+      const inquiries = await readInquiriesStore();
+      const inquiry = inquiries.find((i) => i.id === req.params.id);
+      if (!inquiry) {
+        res.status(404).json({ error: 'NOT_FOUND', message: 'Buyer inquiry not found.' });
+        return;
+      }
+      if (inquiry.status === 'approved') {
+        res.status(409).json({
+          error: 'APPROVED_QUOTATION_LOCKED',
+          message: 'Approved quotations are locked. Create a new version to draft changes.',
+        });
+        return;
+      }
+      if (!inquiry.quotationCalculation) {
+        res.status(409).json({
+          error: 'PRICE_INCOMPLETE',
+          message: 'Compute a complete price in code before drafting a quotation.',
+        });
+        return;
+      }
+
+      const body = (req.body ?? {}) as {
+        operationId?: string | null;
+        dataScope?: DataClassificationMode;
+      };
+      const result = await runNewTrackedOperation({
+        requestedOperationId: body.operationId ?? null,
+        actionLabel: 'Draft quotation',
+        requestSnapshot: {
+          kind: 'quote_draft',
+          screenName: 'Quotation Draft',
+          dataScope: body.dataScope === 'real_data' ? 'real_data' : 'test_data',
+          recordType: 'buyer_inquiry',
+          recordId: inquiry.id,
+          taskType: 'quote_assist',
+          exporterProfileId: inquiry.exporterProfileId,
+          openDraftSnapshot: {
+            computedPriceBreakdown: inquiry.quotationCalculation,
+            unitPriceUsd: inquiry.quotationCalculation.authoritativeUnitPrice,
+            totalPriceUsd: inquiry.quotationCalculation.reconciledTotalPrice,
+            currency: inquiry.quotationCalculation.quoteCurrency,
+          },
+        },
+      });
+      res.json(result);
+    } catch (err) {
+      const errObj = err as Error & Record<string, unknown> & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 502).json({
+        error: errObj.code ?? 'QUOTATION_DRAFT_ERROR',
+        message: errObj.message || 'Unable to generate quotation draft.',
+        operationId: errObj.operationId,
+        attemptId: errObj.attemptId,
+        runId: errObj.runId,
+        attemptStatus: errObj.attemptStatus,
+        recoveryAction: errObj.recoveryAction,
+        retryAfterSeconds: errObj.retryAfterSeconds,
+        retryAvailableAt: errObj.retryAvailableAt,
+        operation: errObj.operation,
+      });
+    }
+  });
+
+  app.patch('/api/inquiries/:id/quotation/draft', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        draftText?: string;
+        source?: 'manual_edit' | 'assistant_proposal';
+        proposalId?: string;
+      };
+      if (typeof body.draftText !== 'string') {
+        res.status(400).json({
+          error: 'VALIDATION_ERROR',
+          message: 'draftText must be a string.',
+        });
+        return;
+      }
+      const result = await saveQuotationDraftEdit(req.params.id, body.draftText, {
+        source: body.source,
+        proposalId: body.proposalId,
+      });
+      res.json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 500).json({
+        error: errObj.code ?? 'QUOTATION_SAVE_ERROR',
+        message: errObj.message || 'Unable to save quotation draft.',
+      });
+    }
+  });
+
+  app.post('/api/inquiries/:id/quotation/check-consistency', async (req: Request, res: Response) => {
+    try {
+      const result = await runQuotationConsistencyCheck(req.params.id);
+      res.json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 500).json({
+        error: errObj.code ?? 'CONSISTENCY_CHECK_ERROR',
+        message: errObj.message || 'Unable to check quotation consistency.',
+      });
+    }
+  });
+
+  // US-2.5: Approve with immutable snapshot & create new version
+  app.post('/api/inquiries/:id/quotation/approve', async (req: Request, res: Response) => {
+    try {
+      const result = await approveInquiryQuotation(req.params.id);
+      res.json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 500).json({
+        error: errObj.code ?? 'QUOTATION_APPROVAL_ERROR',
+        message: errObj.message || 'Unable to approve quotation.',
+      });
+    }
+  });
+
+  app.post('/api/inquiries/:id/quotation/new-version', async (req: Request, res: Response) => {
+    try {
+      const result = await createNewQuotationVersion(req.params.id);
+      res.json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 500).json({
+        error: errObj.code ?? 'QUOTATION_VERSION_ERROR',
+        message: errObj.message || 'Unable to create a new quotation version.',
       });
     }
   });
@@ -646,6 +1358,256 @@ export function createApp() {
       }
     }
   );
+
+  // Phase 07: AI Workforce, Skills & Knowledge, and n8n Automation Workflows
+  app.get('/api/intelligence/workforce/state', async (_req: Request, res: Response) => {
+    try {
+      const state = await getPhase07State();
+      res.json(state);
+    } catch (err) {
+      res.status(500).json({
+        error: 'PHASE07_READ_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to load Phase 07 Intelligence workspace state.',
+      });
+    }
+  });
+
+  app.patch('/api/intelligence/workforce/agents/:id', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        enabled?: boolean;
+        allowedDataScope?: DataClassificationMode;
+      };
+      const state = await updateSpecialistAgent(
+        req.params.id as SpecialistAgentId,
+        body
+      );
+      res.json(state);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'AGENT_UPDATE_ERROR',
+        message: errObj.message || 'Unable to update specialist agent.',
+      });
+    }
+  });
+
+  app.post('/api/intelligence/workforce/run', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        agentId?: SpecialistAgentId;
+        skillId?: string;
+        skillTitle?: string;
+        targetContext?: string;
+        prompt?: string;
+        dataScope?: DataClassificationMode;
+      };
+      if (!body.agentId) {
+        res.status(400).json({
+          error: 'VALIDATION_ERROR',
+          message: 'agentId is required.',
+        });
+        return;
+      }
+      const result = await runSpecialistAgentTask({
+        agentId: body.agentId,
+        skillId: body.skillId,
+        skillTitle: body.skillTitle,
+        targetContext: body.targetContext ?? '',
+        prompt: body.prompt ?? '',
+        dataScope: body.dataScope,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 502).json({
+        error: errObj.code ?? 'WORKFORCE_RUN_ERROR',
+        message:
+          errObj.message || 'Unable to execute specialist AI agent task.',
+      });
+    }
+  });
+
+  app.post('/api/intelligence/workforce/runs/:id/decision', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        decision?: 'approved' | 'rejected';
+        reviewerNote?: string;
+      };
+      if (body.decision !== 'approved' && body.decision !== 'rejected') {
+        res.status(400).json({
+          error: 'VALIDATION_ERROR',
+          message: 'decision must be "approved" or "rejected".',
+        });
+        return;
+      }
+      const state = await decideAgentTaskRun(
+        req.params.id,
+        body.decision,
+        body.reviewerNote
+      );
+      res.json(state);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'WORKFORCE_DECISION_ERROR',
+        message: errObj.message || 'Unable to record approval decision.',
+      });
+    }
+  });
+
+  app.post('/api/intelligence/skills', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        title?: string;
+        titleAr?: string;
+        category?: CustomPlaybookSkill['category'];
+        erpBoundary?: string;
+        summary?: string;
+        systemGuidance?: string;
+      };
+      const state = await createCustomPlaybookSkill({
+        title: body.title ?? '',
+        titleAr: body.titleAr,
+        category: body.category,
+        erpBoundary: body.erpBoundary,
+        summary: body.summary ?? '',
+        systemGuidance: body.systemGuidance ?? '',
+      });
+      res.status(201).json(state);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'SKILL_CREATE_ERROR',
+        message: errObj.message || 'Unable to create skill playbook.',
+      });
+    }
+  });
+
+  app.post('/api/intelligence/skills/:id/version', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        summary?: string;
+        systemGuidance?: string;
+        erpBoundary?: string;
+        status?: 'active' | 'archived';
+      };
+      const state = await updateCustomPlaybookSkillVersion(req.params.id, body);
+      res.json(state);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'SKILL_VERSION_ERROR',
+        message: errObj.message || 'Unable to update skill version.',
+      });
+    }
+  });
+
+  app.patch('/api/intelligence/skills/policy', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Partial<
+        Omit<AiPromptPolicySettings, 'updatedAt'>
+      >;
+      const state = await updatePromptPolicySettings(body);
+      res.json(state);
+    } catch (err) {
+      res.status(400).json({
+        error: 'POLICY_UPDATE_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to update prompt policy settings.',
+      });
+    }
+  });
+
+  app.post('/api/intelligence/skills/:id/test', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as { sampleInput?: string };
+      const result = await testCustomSkillExecution(
+        req.params.id,
+        body.sampleInput ?? ''
+      );
+      res.json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 502).json({
+        error: errObj.code ?? 'SKILL_TEST_ERROR',
+        message: errObj.message || 'Unable to run skill test.',
+      });
+    }
+  });
+
+  app.post('/api/intelligence/workflows', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        name?: string;
+        nameAr?: string;
+        eventType?: ErpDomainEventType;
+        channel?: WorkflowChannel;
+        triggerMode?: 'event_driven' | 'scheduled';
+        scheduleLabel?: string;
+        webhookUrl?: string;
+        description?: string;
+      };
+      const state = await createAutomationWorkflow({
+        name: body.name ?? '',
+        nameAr: body.nameAr,
+        eventType: body.eventType ?? 'inquiry.saved',
+        channel: body.channel ?? 'n8n_webhook',
+        triggerMode: body.triggerMode,
+        scheduleLabel: body.scheduleLabel,
+        webhookUrl: body.webhookUrl,
+        description: body.description,
+      });
+      res.status(201).json(state);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'WORKFLOW_CREATE_ERROR',
+        message: errObj.message || 'Unable to create automation workflow.',
+      });
+    }
+  });
+
+  app.patch('/api/intelligence/workflows/:id', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        enabled?: boolean;
+        webhookUrl?: string;
+      };
+      const state = await updateAutomationWorkflow(req.params.id, body);
+      res.json(state);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'WORKFLOW_UPDATE_ERROR',
+        message: errObj.message || 'Unable to update automation workflow.',
+      });
+    }
+  });
+
+  app.post('/api/intelligence/workflows/:id/trigger', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        sampleContext?: Record<string, unknown>;
+      };
+      const result = await triggerAutomationWorkflow(
+        req.params.id,
+        body.sampleContext
+      );
+      res.json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'WORKFLOW_TRIGGER_ERROR',
+        message: errObj.message || 'Unable to trigger automation workflow.',
+      });
+    }
+  });
 
   app.all('/api/v1/*', (req: Request, res: Response) => {
     res.status(501).json({

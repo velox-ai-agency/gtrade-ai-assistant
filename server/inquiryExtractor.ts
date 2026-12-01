@@ -7,7 +7,7 @@ import {
   buildScopedContextPacket,
   formatContextPacketForPrompt,
 } from './contextPacketBuilder';
-import { callHermesBackend } from './hermesClient';
+import { callHermesBackend, HermesCallResult } from './hermesClient';
 
 const PLACEHOLDER_EMPTY_VALUES = new Set([
   '',
@@ -46,75 +46,37 @@ function cleanQuantityNumber(val: unknown): number | null {
   return null;
 }
 
-export async function extractBuyerInquiryFromEmail(input: {
-  rawText: string;
-  exporterProfileId?: string;
-  inquiryId?: string;
-  openDraftSnapshot?: Record<string, unknown> | null;
-  dataScope?: DataClassificationMode;
-}): Promise<ExtractInquiryResponse> {
-  const rawText = typeof input.rawText === 'string' ? input.rawText.trim() : '';
+export const INQUIRY_EXTRACTION_SYSTEM_PROMPT = [
+  'You are an agricultural export trade intake parser.',
+  'Extract structured buyer inquiry fields from the pasted buyer email into strict JSON.',
+  'STRICT ANTI-HALLUCINATION RULES:',
+  '1. Extract ONLY information explicitly stated in the buyer message.',
+  '2. NEVER guess, assume, or fill defaults for any unmentioned field (never default Incoterm to FOB, never default Grade to Class 1).',
+  '3. Return null for any field NOT mentioned in the text.',
+  '4. Output JSON keys: isBuyerInquiry (boolean), rejectionReason (string|null), buyerName, buyerCompany, buyerCountry, product, variety, grade, size, packaging, quantityValue (number|null), quantityUnit, destination, incoterm, specialRequirements.',
+  '5. Set isBuyerInquiry to false ONLY if the text is completely unrelated to a trade/product inquiry.',
+].join(' ');
 
-  const packet = await buildScopedContextPacket({
-    screenName: 'Buyer Inquiries & Quotations',
-    recordType: 'buyer_inquiry',
-    recordId: input.inquiryId?.trim() || 'draft-new',
-    taskType: 'inquiry_extract',
-    exporterProfileId: input.exporterProfileId,
-    openDraftSnapshot: {
-      ...(input.openDraftSnapshot ?? {}),
-      rawEmailText: rawText,
-    },
-  });
-
-  if (!rawText) {
-    const err = new Error('Please paste a buyer inquiry email before extracting.');
-    (err as Error & { statusCode?: number; code?: string }).statusCode = 400;
-    (err as Error & { code?: string }).code = 'EMPTY_INQUIRY_TEXT';
-    throw err;
-  }
-
-  const systemPrompt = [
-    'You are an agricultural export trade intake parser.',
-    'Extract structured buyer inquiry fields from the pasted buyer email into strict JSON.',
-    'STRICT ANTI-HALLUCINATION RULES:',
-    '1. Extract ONLY information explicitly stated in the buyer message.',
-    '2. NEVER guess, assume, or fill defaults for any unmentioned field (never default Incoterm to FOB, never default Grade to Class 1).',
-    '3. Return null for any field NOT mentioned in the text.',
-    '4. Output JSON keys: isBuyerInquiry (boolean), rejectionReason (string|null), buyerName, buyerCompany, buyerCountry, product, variety, grade, size, packaging, quantityValue (number|null), quantityUnit, destination, incoterm, specialRequirements.',
-    '5. Set isBuyerInquiry to false ONLY if the text is completely unrelated to a trade/product inquiry.',
-  ].join(' ');
-
-  const userPrompt = [
-    formatContextPacketForPrompt(packet),
-    '',
-    'Extract the export inquiry requirements from the pasted buyer message in the scoped packet:',
-    '--- BUYER MESSAGE START ---',
-    rawText,
-    '--- BUYER MESSAGE END ---',
-  ].join('\n');
-
-  const hermesRes = await callHermesBackend({
-    feature: 'run_submission',
-    dataScope: input.dataScope ?? 'test_data',
-    systemPrompt,
-    userPrompt,
-    sessionId: packet.sessionId,
-    responseFormatJson: true,
-  });
-
+export function parseExtractedInquiryFromHermesResult(
+  hermesRes: Pick<HermesCallResult, 'text' | 'runtimeKind' | 'isPartial' | 'partialNotice' | 'operationId' | 'idempotencyKey'> & { attemptId?: string }
+): ExtractInquiryResponse {
+  const rawTextOutput = (hermesRes.text || '').trim();
   let parsed: Record<string, unknown>;
   try {
-    parsed = JSON.parse((hermesRes.text || '{}').trim()) as Record<
-      string,
-      unknown
-    >;
+    parsed = JSON.parse(rawTextOutput || '{}') as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Expected JSON object');
+    }
   } catch {
     const err = new Error(
-      'Hermes returned an unreadable extraction response. Your pasted text has been preserved — please review or enter fields manually.'
+      'The suggestion could not be read as valid structured JSON. Your pasted text has been preserved — review the plain note or enter fields manually.'
     );
-    (err as Error & { statusCode?: number; code?: string }).statusCode = 502;
+    (err as Error & { statusCode?: number; code?: string; attemptStatus?: string; recoveryAction?: string; malformedOutput?: boolean; rawOutputNote?: string }).statusCode = 502;
     (err as Error & { code?: string }).code = 'HERMES_INVALID_JSON';
+    (err as Error & { attemptStatus?: string }).attemptStatus = 'malformed_output';
+    (err as Error & { recoveryAction?: string }).recoveryAction = 'new_attempt';
+    (err as Error & { malformedOutput?: boolean }).malformedOutput = true;
+    (err as Error & { rawOutputNote?: string }).rawOutputNote = rawTextOutput;
     throw err;
   }
 
@@ -172,5 +134,73 @@ export async function extractBuyerInquiryFromEmail(input: {
     extracted,
     modelUsed: `hermes (${hermesRes.runtimeKind})`,
     missingFields,
+    operationId: hermesRes.operationId,
+    attemptId: hermesRes.attemptId,
+    idempotencyKey: hermesRes.idempotencyKey,
+    isPartial: hermesRes.isPartial,
+    partialNotice: hermesRes.partialNotice,
+  };
+}
+
+export async function extractBuyerInquiryFromEmail(input: {
+  rawText: string;
+  exporterProfileId?: string;
+  inquiryId?: string;
+  openDraftSnapshot?: Record<string, unknown> | null;
+  dataScope?: DataClassificationMode;
+  operationId?: string;
+  idempotencyKey?: string;
+  abortSignal?: AbortSignal;
+  onRunStarted?: (runId: string) => void | Promise<void>;
+  onProgress?: (step: string) => void | Promise<void>;
+}): Promise<ExtractInquiryResponse & { runId?: string }> {
+  const rawText = typeof input.rawText === 'string' ? input.rawText.trim() : '';
+
+  const packet = await buildScopedContextPacket({
+    screenName: 'Buyer Inquiries & Quotations',
+    recordType: 'buyer_inquiry',
+    recordId: input.inquiryId?.trim() || 'draft-new',
+    taskType: 'inquiry_extract',
+    exporterProfileId: input.exporterProfileId,
+    openDraftSnapshot: {
+      ...(input.openDraftSnapshot ?? {}),
+      rawEmailText: rawText,
+    },
+  });
+
+  if (!rawText) {
+    const err = new Error('Please paste a buyer inquiry email before extracting.');
+    (err as Error & { statusCode?: number; code?: string }).statusCode = 400;
+    (err as Error & { code?: string }).code = 'EMPTY_INQUIRY_TEXT';
+    throw err;
+  }
+
+  const userPrompt = [
+    formatContextPacketForPrompt(packet),
+    '',
+    'Extract the export inquiry requirements from the pasted buyer message in the scoped packet:',
+    '--- BUYER MESSAGE START ---',
+    rawText,
+    '--- BUYER MESSAGE END ---',
+  ].join('\n');
+
+  const hermesRes = await callHermesBackend({
+    feature: 'run_submission',
+    dataScope: input.dataScope ?? 'test_data',
+    systemPrompt: INQUIRY_EXTRACTION_SYSTEM_PROMPT,
+    userPrompt,
+    sessionId: packet.sessionId,
+    operationId: input.operationId,
+    idempotencyKey: input.idempotencyKey,
+    responseFormatJson: true,
+    abortSignal: input.abortSignal,
+    onRunStarted: input.onRunStarted,
+    onProgress: input.onProgress,
+  });
+
+  const parsed = parseExtractedInquiryFromHermesResult(hermesRes);
+  return {
+    ...parsed,
+    runId: hermesRes.runId,
   };
 }

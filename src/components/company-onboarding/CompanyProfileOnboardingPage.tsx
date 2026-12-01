@@ -100,6 +100,7 @@ export function CompanyProfileOnboardingPage({
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
   const [stepHintLoading, setStepHintLoading] = useState(false);
   const [stepHintText, setStepHintText] = useState<string | null>(null);
+  const [stepHintIsPartial, setStepHintIsPartial] = useState(false);
   const [stepHintError, setStepHintError] = useState<string | null>(null);
 
   const currentStep: OnboardingStepId = activeProfile?.currentStep ?? 'companyName';
@@ -173,6 +174,7 @@ export function CompanyProfileOnboardingPage({
         taskType: 'profile_start',
       });
       setStepHintText(res.hint);
+      setStepHintIsPartial(Boolean(res.isPartial));
     } catch (err) {
       setStepHintError(
         err instanceof Error ? err.message : assistantCopy.statusUnavailable
@@ -776,8 +778,13 @@ export function CompanyProfileOnboardingPage({
                 data-testid="profile-start-hint-card"
                 className="rounded-md border border-[#99F6E4] bg-[#F0FDFA] px-3 py-2.5 text-xs text-[#0F2942] space-y-1"
               >
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-[#0D9488]">
-                  {assistantCopy.aiSuggestionLabel}
+                <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wide text-[#0D9488]">
+                  <span>{assistantCopy.aiSuggestionLabel}</span>
+                  {stepHintIsPartial && (
+                    <span className="text-[#B45309]">
+                      {assistantCopy.partialAnswerBadge}
+                    </span>
+                  )}
                 </div>
                 <p className="whitespace-pre-wrap leading-relaxed">{stepHintText}</p>
               </div>

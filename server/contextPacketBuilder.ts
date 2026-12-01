@@ -41,6 +41,11 @@ const ALLOWED_INQUIRY_SNAPSHOT_KEYS = new Set([
   'rawEmailText',
   'notes',
   'computedPriceBreakdown',
+  'quotationCalculation',
+  'quotationDraftText',
+  'approvedSnapshot',
+  'offeredItem',
+  'pricingInputs',
   'unitPriceUsd',
   'totalPriceUsd',
   'currency',
@@ -249,16 +254,33 @@ export async function buildScopedContextPacket(
           specialRequirements: matchedInquiry.specialRequirements || null,
           notes: matchedInquiry.notes || null,
           rawEmailText: matchedInquiry.rawEmailText || null,
-          ...(sanitizedDraft.computedPriceBreakdown
-            ? { computedPriceBreakdown: sanitizedDraft.computedPriceBreakdown }
-            : {}),
+          offeredItemId: matchedInquiry.offeredItemId,
+          offeredItem: matchedInquiry.offeredItem,
+          pricingInputs: matchedInquiry.pricingInputs,
+          computedPriceBreakdown:
+            sanitizedDraft.computedPriceBreakdown ??
+            matchedInquiry.quotationCalculation ??
+            null,
+          quotationDraftText: matchedInquiry.quotationDraftText || null,
+          activeQuotationVersion: matchedInquiry.activeQuotationVersion,
+          isApprovedQuotation: matchedInquiry.status === 'approved',
+          approvedAt: matchedInquiry.approvedAt,
+          approvedSnapshot: matchedInquiry.approvedSnapshot,
           ...(sanitizedDraft.unitPriceUsd !== undefined
             ? { unitPriceUsd: sanitizedDraft.unitPriceUsd }
-            : {}),
+            : matchedInquiry.quotationCalculation
+              ? { unitPriceUsd: matchedInquiry.quotationCalculation.authoritativeUnitPrice }
+              : {}),
           ...(sanitizedDraft.totalPriceUsd !== undefined
             ? { totalPriceUsd: sanitizedDraft.totalPriceUsd }
-            : {}),
-          ...(sanitizedDraft.currency ? { currency: sanitizedDraft.currency } : {}),
+            : matchedInquiry.quotationCalculation
+              ? { totalPriceUsd: matchedInquiry.quotationCalculation.reconciledTotalPrice }
+              : {}),
+          ...(sanitizedDraft.currency
+            ? { currency: sanitizedDraft.currency }
+            : matchedInquiry.quotationCalculation
+              ? { currency: matchedInquiry.quotationCalculation.quoteCurrency }
+              : {}),
         }
       : {
           mode: 'unsaved_inquiry_draft',

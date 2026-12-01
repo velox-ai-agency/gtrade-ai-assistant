@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { CompanyProfileOnboardingPage } from './components/company-onboarding/CompanyProfileOnboardingPage';
 import { ExecutiveDashboard } from './components/dashboard/ExecutiveDashboard';
+import { AiSkillsKnowledgePage } from './components/intelligence/AiSkillsKnowledgePage';
+import { AiWorkforcePage } from './components/intelligence/AiWorkforcePage';
+import { AutomationWorkflowsPage } from './components/intelligence/AutomationWorkflowsPage';
 import { AppShell } from './components/layout/AppShell';
 import { BuyerProfilePage } from './components/lead-intelligence/BuyerProfilePage';
 import { DiscoverBuyersPage } from './components/lead-intelligence/DiscoverBuyersPage';
@@ -46,6 +49,7 @@ import { QualityStandardsPage } from './components/product-catalog/QualityStanda
 import { SeasonalityCalendarPage } from './components/product-catalog/SeasonalityCalendarPage';
 import { VarietiesCultivarsPage } from './components/product-catalog/VarietiesCultivarsPage';
 import { SalesInquiriesPage } from './components/sales-orders/SalesInquiriesPage';
+import { SystemConfigurationPage } from './components/settings/SystemConfigurationPage';
 import { getModuleById, MODULE_REGISTRY } from './config/modules';
 import { getTranslations } from './i18n';
 import { INITIAL_NOTIFICATIONS } from './data/sampleErpData';
@@ -66,6 +70,8 @@ import {
   selectCompanyProfile,
   StagedEditPatchPayload,
   startEmptyCompanyDraft,
+  updateBuyerInquiryRequest,
+  writeCachedCompanyProfiles,
 } from './services/companyOnboardingService';
 import {
   fetchExecutiveDashboard,
@@ -523,6 +529,19 @@ export default function App() {
     setInquiriesSaving(true);
     try {
       const res = await createBuyerInquiryRequest(input);
+      setBuyerInquiries(res.inquiries);
+    } finally {
+      setInquiriesSaving(false);
+    }
+  };
+
+  const handleUpdateBuyerInquiry = async (
+    inquiryId: string,
+    patch: Partial<BuyerInquiryCreatePayload>
+  ) => {
+    setInquiriesSaving(true);
+    try {
+      const res = await updateBuyerInquiryRequest(inquiryId, patch);
       setBuyerInquiries(res.inquiries);
     } finally {
       setInquiriesSaving(false);
@@ -1802,6 +1821,12 @@ export default function App() {
             }
             onNavigateModule={handleSelectModule}
             onCreateInquiry={handleCreateBuyerInquiry}
+            onUpdateInquiry={handleUpdateBuyerInquiry}
+            onInquiryReplaced={(updated) =>
+              setBuyerInquiries((prev) =>
+                prev.map((item) => (item.id === updated.id ? updated : item))
+              )
+            }
             onDeleteInquiry={handleDeleteBuyerInquiry}
           />
         );
@@ -1828,6 +1853,30 @@ export default function App() {
             onCancelStagedEdit={handleCancelStagedEdit}
             onSelectProfile={handleSelectCompanyProfile}
             onDeleteProfile={handleDeleteCompanyProfile}
+          />
+        );
+
+      case 'ai_workforce':
+        return (
+          <AiWorkforcePage
+            locale={locale}
+            hermesStatus={hermesStatus}
+            dataScope={dataScope}
+          />
+        );
+
+      case 'ai_skills_knowledge':
+        return <AiSkillsKnowledgePage locale={locale} />;
+
+      case 'automation_workflows':
+        return <AutomationWorkflowsPage locale={locale} />;
+
+      case 'system_configuration':
+        return (
+          <SystemConfigurationPage
+            locale={locale}
+            hermesStatus={hermesStatus}
+            onStatusUpdated={(nextStatus) => setHermesStatus(nextStatus)}
           />
         );
 
@@ -1909,6 +1958,18 @@ export default function App() {
       onRefreshHermesStatus={handleRefreshHermesStatus}
       onVerifyHermesControls={handleVerifyHermesControls}
       onChangeDataScope={setDataScope}
+      onProposalApplied={(payload) => {
+        if (payload.updatedInquiry) {
+          const updated = payload.updatedInquiry;
+          setBuyerInquiries((prev) =>
+            prev.map((item) => (item.id === updated.id ? updated : item))
+          );
+        }
+        if (payload.updatedProfileSnapshot) {
+          setCompanyProfilesSnapshot(payload.updatedProfileSnapshot);
+          writeCachedCompanyProfiles(payload.updatedProfileSnapshot);
+        }
+      }}
       onToggleSidebarCollapse={() => setSidebarCollapsed((v) => !v)}
       onSetMobileMenuOpen={setMobileMenuOpen}
       onSelectModule={handleSelectModule}

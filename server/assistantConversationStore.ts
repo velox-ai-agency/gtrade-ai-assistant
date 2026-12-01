@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   AssistantConversationMessage,
+  AssistantProposal,
   ScopedRecordType,
 } from '../src/types/hermes';
 
@@ -30,7 +31,11 @@ async function readConversationStoreMap(): Promise<ConversationStoreMap> {
       if (Array.isArray(v)) {
         clean[k] = v.filter(
           (item): item is AssistantConversationMessage =>
-            Boolean(item && typeof item === 'object' && typeof (item as AssistantConversationMessage).question === 'string')
+            Boolean(
+              item &&
+                typeof item === 'object' &&
+                typeof (item as AssistantConversationMessage).question === 'string'
+            )
         );
       }
     }
@@ -69,4 +74,51 @@ export async function appendConversationTurn(
   map[key] = next;
   await writeConversationStoreMap(map);
   return next;
+}
+
+export async function findProposalInConversation(
+  recordType: ScopedRecordType,
+  recordId: string,
+  proposalId: string
+): Promise<{
+  message: AssistantConversationMessage;
+  proposal: AssistantProposal;
+} | null> {
+  const messages = await readConversationForRecord(recordType, recordId);
+  for (const msg of messages) {
+    const match = (msg.proposals ?? []).find((p) => p.id === proposalId);
+    if (match) {
+      return { message: msg, proposal: match };
+    }
+  }
+  return null;
+}
+
+export async function updateProposalStatusInConversation(
+  recordType: ScopedRecordType,
+  recordId: string,
+  proposalId: string,
+  updater: (prev: AssistantProposal) => AssistantProposal
+): Promise<AssistantProposal | null> {
+  const map = await readConversationStoreMap();
+  const key = makeConversationScopeKey(recordType, recordId);
+  const messages = map[key] ?? [];
+  let updatedProposal: AssistantProposal | null = null;
+
+  const nextMessages = messages.map((msg) => {
+    if (!Array.isArray(msg.proposals)) return msg;
+    let changed = false;
+    const nextProposals = msg.proposals.map((prop) => {
+      if (prop.id !== proposalId) return prop;
+      changed = true;
+      updatedProposal = updater(prop);
+      return updatedProposal;
+    });
+    return changed ? { ...msg, proposals: nextProposals } : msg;
+  });
+
+  if (!updatedProposal) return null;
+  map[key] = nextMessages;
+  await writeConversationStoreMap(map);
+  return updatedProposal;
 }

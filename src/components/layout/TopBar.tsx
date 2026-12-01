@@ -10,13 +10,8 @@ import {
 } from 'lucide-react';
 import { getModuleById, MODULE_REGISTRY } from '../../config/modules';
 import { getTranslations } from '../../i18n';
-import {
-  CurrencyCode,
-  Locale,
-  NotificationItem,
-  OrgBranchUnit,
-  TenantCompany,
-} from '../../types/domain';
+import { CurrencyCode, Locale, NotificationItem, OrgBranchUnit, TenantCompany } from '../../types/domain';
+import { HermesStatusPayload } from '../../types/hermes';
 import { ModuleId } from '../../types/navigation';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -42,6 +37,7 @@ interface TopBarProps {
   onMarkAllNotificationsRead: () => void;
   assistantOpen: boolean;
   onToggleAssistant: () => void;
+  hermesStatus?: HermesStatusPayload | null;
 }
 
 export function TopBar({
@@ -64,6 +60,7 @@ export function TopBar({
   onMarkAllNotificationsRead,
   assistantOpen,
   onToggleAssistant,
+  hermesStatus,
 }: TopBarProps) {
   const t = getTranslations(locale);
   const currentModule = getModuleById(activeModuleId);
@@ -158,6 +155,29 @@ export function TopBar({
               {locale === 'en' ? 'العربية' : 'English'}
             </button>
           </div>
+
+          {/* Demo / Live Runtime Mode Switch Link */}
+          <button
+            type="button"
+            onClick={() => onSelectModule('system_configuration')}
+            data-testid="topbar-runtime-mode-btn"
+            className={`hidden sm:inline-flex items-center gap-1.5 rounded-md border px-2.5 h-8 text-xs font-semibold transition-colors whitespace-nowrap ${
+              hermesStatus?.appMode === 'live'
+                ? 'border-[#0F2942] bg-[#0F2942] text-white hover:bg-[#1E3A5F]'
+                : 'border-[#0D9488]/40 bg-[#F0FDFA] text-[#0F766E] hover:bg-[#CCFBF1]'
+            }`}
+          >
+            <span
+              className={`inline-block h-2 w-2 rounded-full ${
+                hermesStatus?.appMode === 'live' ? 'bg-[#38BDF8]' : 'bg-[#0D9488]'
+              }`}
+            />
+            <span>
+              {hermesStatus?.appMode === 'live'
+                ? t.systemSettings.activeBannerLive
+                : t.systemSettings.activeBannerDemo}
+            </span>
+          </button>
 
           {/* Side Assistant Toggle */}
           <Button

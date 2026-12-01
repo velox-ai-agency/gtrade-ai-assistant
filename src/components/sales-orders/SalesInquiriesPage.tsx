@@ -6,26 +6,46 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   FileSpreadsheet,
+  Loader2,
   Lock,
   Plus,
   Sparkles,
+  Square,
   Trash2,
 } from 'lucide-react';
 import { getTranslations } from '../../i18n';
 import {
   BuyerInquiryCreatePayload,
+  createSellableItemRequest,
+  deleteSellableItemRequest,
   extractBuyerInquiryRequest,
+  fetchSellableItemsRequest,
+  loadTestSellableItemsRequest,
 } from '../../services/companyOnboardingService';
-import { requestScreenHint } from '../../services/hermesStatusService';
+import {
+  checkHermesOperationStatusRequest,
+  fetchHermesOperationById,
+  HermesActionError,
+  initHermesOperationRequest,
+  requestScreenHint,
+  retryHermesOperationRequest,
+  stopHermesOperationRequest,
+} from '../../services/hermesStatusService';
 import {
   BuyerInquiryRecord,
   CompanyOnboardingProfile,
   ExtractedInquiryFields,
+  ExtractInquiryResponse,
+  IncotermPricingInputs,
+  SellableItemRecord,
 } from '../../types/companyOnboarding';
 import { Locale } from '../../types/domain';
 import {
   DataClassificationMode,
+  HermesAttemptStatus,
+  HermesRecoveryAction,
   HermesStatusPayload,
   ScopedRecordRef,
 } from '../../types/hermes';
@@ -33,6 +53,8 @@ import { ModuleId } from '../../types/navigation';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Input } from '../ui/input';
+import { OfferedItemAndPricingPanel } from './OfferedItemAndPricingPanel';
+import { QuotationWorkflowPanel } from './QuotationWorkflowPanel';
 
 interface SalesInquiriesPageProps {
   locale: Locale;
@@ -46,6 +68,11 @@ interface SalesInquiriesPageProps {
   onScopeChange?: (scope: ScopedRecordRef) => void;
   onNavigateModule: (id: ModuleId) => void;
   onCreateInquiry: (input: BuyerInquiryCreatePayload) => Promise<void>;
+  onUpdateInquiry?: (
+    inquiryId: string,
+    patch: Partial<BuyerInquiryCreatePayload>
+  ) => Promise<void>;
+  onInquiryReplaced?: (updated: BuyerInquiryRecord) => void;
   onDeleteInquiry: (inquiryId: string) => Promise<void>;
 }
 
@@ -77,6 +104,8 @@ export function SalesInquiriesPage({
   onScopeChange,
   onNavigateModule,
   onCreateInquiry,
+  onUpdateInquiry,
+  onInquiryReplaced,
   onDeleteInquiry,
 }: SalesInquiriesPageProps) {
   const t = getTranslations(locale);
@@ -127,7 +156,28 @@ export function SalesInquiriesPage({
   const [blockedAlert, setBlockedAlert] = useState<string | null>(null);
   const [rawEmailText, setRawEmailText] = useState('');
   const [extracting, setExtracting] = useState(false);
+  const [extractStopping, setExtractStopping] = useState(false);
+  const [extractCheckingStatus, setExtractCheckingStatus] = useState(false);
+  const [extractRetrying, setExtractRetrying] = useState(false);
+  const [extractOperationId, setExtractOperationId] = useState<string | null>(null);
+  const [extractProgressSteps, setExtractProgressSteps] = useState<string[]>([]);
   const [extractError, setExtractError] = useState<string | null>(null);
+  const [extractFailure, setExtractFailure] = useState<{
+    operationId: string;
+    attemptStatus?: HermesAttemptStatus;
+    recoveryAction?: HermesRecoveryAction;
+    code?: string;
+    message: string;
+    retryAvailableAt?: string;
+    retryAfterSeconds?: number;
+    rawOutputNote?: string;
+    malformedOutput?: boolean;
+    newOperationId?: string;
+  } | null>(null);
+  const [extractStillRunningMsg, setExtractStillRunningMsg] = useState<string | null>(
+    null
+  );
+  const [extractCountdownSeconds, setExtractCountdownSeconds] = useState(0);
 
   const [reviewOpen, setReviewOpen] = useState(false);
   const [draftFields, setDraftFields] =
@@ -136,11 +186,87 @@ export function SalesInquiriesPage({
   const [notesInput, setNotesInput] = useState('');
   const [extractionUsedAi, setExtractionUsedAi] = useState(false);
   const [extractionModel, setExtractionModel] = useState<string | null>(null);
+  const [extractionIsPartial, setExtractionIsPartial] = useState(false);
+  const [extractionPartialNotice, setExtractionPartialNotice] = useState<string | null>(
+    null
+  );
   const [formError, setFormError] = useState<string | null>(null);
   const [expandedInquiryId, setExpandedInquiryId] = useState<string | null>(null);
+  const [editingInquiryId, setEditingInquiryId] = useState<string | null>(null);
+  const [editQtyText, setEditQtyText] = useState('');
+  const [editUnitText, setEditUnitText] = useState('');
+  const [editIncotermText, setEditIncotermText] = useState('');
+  const [editDestinationText, setEditDestinationText] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
   const [inquiryHintLoading, setInquiryHintLoading] = useState(false);
   const [inquiryHintsById, setInquiryHintsById] = useState<Record<string, string>>({});
   const [inquiryHintError, setInquiryHintError] = useState<string | null>(null);
+  const [sellableItems, setSellableItems] = useState<SellableItemRecord[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+
+  const stoppedExtractOpIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchSellableItemsRequest()
+      .then((items) => {
+        if (!cancelled) setSellableItems(items);
+      })
+      .catch(() => {
+        // leave empty if unavailable
+      })
+      .finally(() => {
+        if (!cancelled) setCatalogLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if ((!extracting && !extractRetrying) || !extractOperationId) return;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      try {
+        const op = await fetchHermesOperationById(extractOperationId);
+        if (!cancelled && op) {
+          const latest = op.attempts[op.attempts.length - 1];
+          if (latest && Array.isArray(latest.progressSteps)) {
+            setExtractProgressSteps(latest.progressSteps);
+          }
+        }
+      } catch {
+        // ignore transient poll failure
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [extracting, extractRetrying, extractOperationId]);
+
+  useEffect(() => {
+    if (!extractFailure?.retryAvailableAt && !extractFailure?.retryAfterSeconds) {
+      setExtractCountdownSeconds(0);
+      return;
+    }
+    const computeRemaining = () => {
+      if (extractFailure.retryAvailableAt) {
+        const ms = new Date(extractFailure.retryAvailableAt).getTime();
+        return Math.max(0, Math.ceil((ms - Date.now()) / 1000));
+      }
+      return Math.max(0, extractFailure.retryAfterSeconds ?? 0);
+    };
+    setExtractCountdownSeconds(computeRemaining());
+    const timer = window.setInterval(() => {
+      const rem = computeRemaining();
+      setExtractCountdownSeconds(rem);
+      if (rem <= 0) {
+        window.clearInterval(timer);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [extractFailure?.retryAvailableAt, extractFailure?.retryAfterSeconds]);
 
   const openInquiryRecord =
     inquiries.find((i) => i.id === expandedInquiryId) ?? null;
@@ -156,12 +282,18 @@ export function SalesInquiriesPage({
       const prodPart = openInquiryRecord.productName
         ? ` · ${openInquiryRecord.productName}`
         : '';
+      const statusPart =
+        openInquiryRecord.status === 'approved'
+          ? ` · v${openInquiryRecord.activeQuotationVersion || 1} (${copy.statusApprovedLabel})`
+          : openInquiryRecord.status === 'draft'
+            ? ` · v${openInquiryRecord.activeQuotationVersion || 1} (${copy.statusDraftLabel})`
+            : '';
       onScopeChange({
         recordType: 'buyer_inquiry',
         recordId: openInquiryRecord.id,
         taskType: 'inquiry_assist',
         screenName: copy.pageTitle,
-        label: `${openInquiryRecord.inquiryCode}${prodPart} · ${qtyPart} · ${incotermPart}`,
+        label: `${openInquiryRecord.inquiryCode}${prodPart} · ${qtyPart} · ${incotermPart}${statusPart}`,
         exporterProfileId: confirmedProfile?.id ?? null,
       });
       return;
@@ -203,6 +335,9 @@ export function SalesInquiriesPage({
     openInquiryRecord?.quantityValue,
     openInquiryRecord?.quantityUnit,
     openInquiryRecord?.incoterm,
+    openInquiryRecord?.status,
+    openInquiryRecord?.activeQuotationVersion,
+    openInquiryRecord?.offeredItemId,
     reviewOpen,
     draftFields,
     rawEmailText,
@@ -245,13 +380,60 @@ export function SalesInquiriesPage({
     emailTextareaRef.current?.focus();
   };
 
+  const applyExtractedSuccess = (res: ExtractInquiryResponse) => {
+    setDraftFields(res.extracted);
+    setQuantityInputText(
+      res.extracted.quantityValue !== null ? String(res.extracted.quantityValue) : ''
+    );
+    setExtractionUsedAi(true);
+    setExtractionModel(res.modelUsed);
+    setExtractionIsPartial(Boolean(res.isPartial));
+    setExtractionPartialNotice(res.partialNotice ?? null);
+    setExtractError(null);
+    setExtractFailure(null);
+    setExtractStillRunningMsg(null);
+    setExtractOperationId(null);
+    setExtractProgressSteps([]);
+    setReviewOpen(true);
+  };
+
+  const applyExtractionError = (err: unknown, fallbackOpId: string) => {
+    if (err instanceof HermesActionError) {
+      const resolvedOpId = err.operationId || fallbackOpId;
+      const wasStopped =
+        Boolean(resolvedOpId) && stoppedExtractOpIdsRef.current.has(resolvedOpId);
+      setExtractError(null);
+      setExtractFailure({
+        operationId: err.newOperationId || resolvedOpId,
+        attemptStatus: wasStopped ? 'cancelled' : err.attemptStatus,
+        recoveryAction: wasStopped
+          ? 'new_attempt'
+          : err.recoveryAction ?? 'new_attempt',
+        code: err.code,
+        message: wasStopped ? assistantCopy.stoppedStatus : err.message,
+        retryAvailableAt: err.retryAvailableAt,
+        retryAfterSeconds: err.retryAfterSeconds,
+        rawOutputNote: err.rawOutputNote,
+        malformedOutput: err.malformedOutput,
+        newOperationId: err.newOperationId,
+      });
+      return;
+    }
+
+    setExtractError(
+      err instanceof Error
+        ? err.message
+        : `${copy.extractFailedPrefix} Unknown error.`
+    );
+  };
+
   const handleExtractEmail = async () => {
     if (!confirmedProfile) {
       setBlockedAlert(copy.blockedAlert);
       return;
     }
     if (!rawEmailText.trim()) {
-      // Never call server / Gemini on empty input
+      // Never call server / Hermes on empty input
       setExtractError(copy.emptyTextError);
       return;
     }
@@ -263,30 +445,116 @@ export function SalesInquiriesPage({
 
     setExtracting(true);
     setExtractError(null);
+    setExtractFailure(null);
+    setExtractStillRunningMsg(null);
     setFormError(null);
+    setExtractProgressSteps([assistantCopy.workingStatus]);
 
+    let preAllocatedOpId = '';
     try {
+      const initRes = await initHermesOperationRequest({
+        kind: 'inquiry_extract',
+        actionLabel: 'Extract Buyer Inquiry',
+        requestedOperationId:
+          extractFailure?.newOperationId || extractFailure?.operationId || null,
+        screenName: copy.pageTitle,
+        dataScope,
+        recordType: 'buyer_inquiry',
+        recordId: 'draft-new',
+        taskType: 'inquiry_extract',
+        exporterProfileId: confirmedProfile.id,
+        openDraftSnapshot: {
+          ...draftFields,
+          rawEmailText,
+        },
+        rawText: rawEmailText,
+      });
+      preAllocatedOpId = initRes.operationId;
+      setExtractOperationId(initRes.operationId);
+
       const res = await extractBuyerInquiryRequest({
+        operationId: initRes.operationId,
         rawText: rawEmailText,
         exporterProfileId: confirmedProfile.id,
         dataScope,
       });
-      setDraftFields(res.extracted);
-      setQuantityInputText(
-        res.extracted.quantityValue !== null ? String(res.extracted.quantityValue) : ''
-      );
-      setExtractionUsedAi(true);
-      setExtractionModel(res.modelUsed);
-      setReviewOpen(true);
+      applyExtractedSuccess(res);
     } catch (err) {
-      // Preserve rawEmailText on extraction failure
-      setExtractError(
-        err instanceof Error
-          ? err.message
-          : `${copy.extractFailedPrefix} Unknown error.`
-      );
+      // Preserve rawEmailText on every extraction failure
+      applyExtractionError(err, preAllocatedOpId);
     } finally {
       setExtracting(false);
+      setExtractStopping(false);
+    }
+  };
+
+  const handleStopExtraction = async () => {
+    if (!extractOperationId || extractStopping) return;
+    setExtractStopping(true);
+    stoppedExtractOpIdsRef.current.add(extractOperationId);
+    try {
+      const res = await stopHermesOperationRequest(extractOperationId);
+      setExtractFailure({
+        operationId: res.operation.operationId,
+        attemptStatus: 'cancelled',
+        recoveryAction: 'new_attempt',
+        code: 'HERMES_RUN_CANCELLED',
+        message: res.message || assistantCopy.stoppedStatus,
+      });
+    } catch {
+      // ignore if stop arrives after extract rejected
+    } finally {
+      setExtractStopping(false);
+      setExtracting(false);
+      setExtractRetrying(false);
+    }
+  };
+
+  const handleCheckExtractionStatus = async () => {
+    const targetOpId = extractFailure?.operationId;
+    if (!targetOpId || extractCheckingStatus || extracting || extractRetrying) {
+      return;
+    }
+    setExtractCheckingStatus(true);
+    setExtractStillRunningMsg(null);
+    try {
+      const res =
+        await checkHermesOperationStatusRequest<ExtractInquiryResponse>(targetOpId);
+      if (res.stillRunning) {
+        setExtractStillRunningMsg(assistantCopy.stillRunningNotice);
+        return;
+      }
+      if (res.extracted) {
+        applyExtractedSuccess(res);
+      }
+    } catch (err) {
+      applyExtractionError(err, targetOpId);
+    } finally {
+      setExtractCheckingStatus(false);
+    }
+  };
+
+  const handleRetryExtraction = async (allowUnknownExplicitRetry = false) => {
+    const targetOpId = extractFailure?.newOperationId || extractFailure?.operationId;
+    if (!targetOpId || extractRetrying || extracting || extractCheckingStatus) {
+      return;
+    }
+    setExtractRetrying(true);
+    setExtractStillRunningMsg(null);
+    setExtractOperationId(targetOpId);
+    setExtractProgressSteps([assistantCopy.workingStatus]);
+    try {
+      const res = await retryHermesOperationRequest<ExtractInquiryResponse>(
+        targetOpId,
+        { allowUnknownExplicitRetry }
+      );
+      if (res.extracted) {
+        applyExtractedSuccess(res);
+      }
+    } catch (err) {
+      applyExtractionError(err, targetOpId);
+    } finally {
+      setExtractRetrying(false);
     }
   };
 
@@ -296,12 +564,16 @@ export function SalesInquiriesPage({
       return;
     }
     setExtractError(null);
+    setExtractFailure(null);
+    setExtractStillRunningMsg(null);
     setFormError(null);
     setDraftFields(EMPTY_DRAFT_FIELDS);
     setQuantityInputText('');
     setNotesInput('');
     setExtractionUsedAi(false);
     setExtractionModel(null);
+    setExtractionIsPartial(false);
+    setExtractionPartialNotice(null);
     setReviewOpen(true);
   };
 
@@ -312,6 +584,8 @@ export function SalesInquiriesPage({
     setNotesInput('');
     setExtractionUsedAi(false);
     setExtractionModel(null);
+    setExtractionIsPartial(false);
+    setExtractionPartialNotice(null);
     setFormError(null);
   };
 
@@ -605,12 +879,57 @@ export function SalesInquiriesPage({
                 onChange={(e) => {
                   setRawEmailText(e.target.value);
                   if (extractError) setExtractError(null);
+                  if (extractFailure) setExtractFailure(null);
+                  if (extractStillRunningMsg) setExtractStillRunningMsg(null);
+                  if (extractOperationId && !extracting && !extractRetrying) {
+                    setExtractOperationId(null);
+                  }
                 }}
                 placeholder={copy.rawEmailPlaceholder}
                 data-testid="inquiry-raw-email-input"
                 className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0D9488] focus:outline-none focus:ring-1 focus:ring-[#0D9488]"
               />
             </div>
+
+            {(extracting || extractRetrying) && (
+              <div
+                role="status"
+                data-testid="extract-working-progress"
+                className="rounded-md border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2.5 text-xs text-[#0F172A] space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-semibold text-[#0F2942]">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0D9488] shrink-0" />
+                    <span>{assistantCopy.workingStatus}</span>
+                  </div>
+                  {extractOperationId && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={extractStopping}
+                      onClick={() => void handleStopExtraction()}
+                      data-testid="extract-stop-btn"
+                      className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0 bg-white"
+                    >
+                      <Square className="h-3 w-3 text-[#B91C1C]" />
+                      <span>
+                        {extractStopping
+                          ? assistantCopy.stoppingLabel
+                          : assistantCopy.stopButton}
+                      </span>
+                    </Button>
+                  )}
+                </div>
+                {extractProgressSteps.length > 0 && (
+                  <ul className="space-y-0.5 text-[11px] text-[#475569] ps-5 list-disc">
+                    {extractProgressSteps.slice(-4).map((step, idx) => (
+                      <li key={`${idx}-${step}`}>{step}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
             {extractError && (
               <div
@@ -623,13 +942,159 @@ export function SalesInquiriesPage({
               </div>
             )}
 
+            {extractFailure && (
+              <div
+                role="alert"
+                data-testid="extract-error-alert"
+                data-attempt-status={extractFailure.attemptStatus ?? 'failed'}
+                data-operation-id={extractFailure.operationId}
+                className="rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2.5 text-xs text-[#991B1B] space-y-2"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div className="space-y-1 min-w-0">
+                    <div className="font-semibold">
+                      {extractFailure.attemptStatus === 'auth_error'
+                        ? assistantCopy.statusAuthError
+                        : extractFailure.attemptStatus === 'cancelled'
+                          ? assistantCopy.stoppedStatus
+                          : extractFailure.attemptStatus === 'interrupted'
+                            ? assistantCopy.interruptedStatus
+                            : extractFailure.attemptStatus === 'unknown'
+                              ? assistantCopy.unknownStatus
+                              : extractFailure.attemptStatus === 'uncertain_timeout'
+                                ? assistantCopy.timeoutStatus
+                                : extractFailure.attemptStatus === 'uncertain_connection'
+                                  ? assistantCopy.connectionDroppedStatus
+                                  : extractFailure.attemptStatus === 'malformed_output'
+                                    ? assistantCopy.malformedOutputNotice
+                                    : extractFailure.message}
+                    </div>
+                    {extractFailure.attemptStatus === 'malformed_output' && (
+                      <div className="text-[11px] text-[#7F1D1D]">
+                        {copy.malformedExtractionNote}
+                      </div>
+                    )}
+                    {extractFailure.message && (
+                      <div className="text-[11px] text-[#7F1D1D]">
+                        {extractFailure.message}
+                      </div>
+                    )}
+                    {extractFailure.attemptStatus === 'unknown' && (
+                      <div className="text-[11px] text-[#7F1D1D]">
+                        {assistantCopy.unknownNote}
+                      </div>
+                    )}
+                    {extractFailure.attemptStatus === 'conflict' && (
+                      <div className="text-[11px] text-[#7F1D1D]">
+                        {assistantCopy.conflictMessage}
+                      </div>
+                    )}
+                    {extractStillRunningMsg && (
+                      <div className="text-[11px] font-medium text-[#0F2942]">
+                        {extractStillRunningMsg}
+                      </div>
+                    )}
+                    {extractFailure.rawOutputNote && (
+                      <div
+                        data-testid="extract-malformed-raw-note"
+                        className="mt-1.5 rounded border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] text-[#334155]"
+                      >
+                        <div className="text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
+                          {assistantCopy.rawOutputNoteLabel}
+                        </div>
+                        <p className="mt-0.5 whitespace-pre-wrap">
+                          {extractFailure.rawOutputNote}
+                        </p>
+                      </div>
+                    )}
+                    {extractFailure.attemptStatus === 'busy_wait' &&
+                      extractCountdownSeconds > 0 && (
+                        <div
+                          data-testid="extract-retry-countdown"
+                          className="flex items-center gap-1.5 font-mono text-[11px] font-semibold tabular-nums text-[#7F1D1D]"
+                        >
+                          <Clock className="h-3 w-3 shrink-0" />
+                          <span>
+                            {assistantCopy.retryAfterWaitPrefix}{' '}
+                            {extractCountdownSeconds}s
+                          </span>
+                        </div>
+                      )}
+                  </div>
+                </div>
+
+                {extractFailure.attemptStatus !== 'auth_error' && (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    {(extractFailure.recoveryAction === 'check_existing' ||
+                      extractFailure.attemptStatus === 'unknown') && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={
+                          extractCheckingStatus || extracting || extractRetrying
+                        }
+                        onClick={() => void handleCheckExtractionStatus()}
+                        data-testid="extract-check-status-btn"
+                        className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0 bg-white"
+                      >
+                        <span>
+                          {extractCheckingStatus
+                            ? assistantCopy.checkingRunStatus
+                            : assistantCopy.checkStatusButton}
+                        </span>
+                      </Button>
+                    )}
+
+                    {extractFailure.attemptStatus === 'unknown' && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={
+                          extractCheckingStatus || extracting || extractRetrying
+                        }
+                        onClick={() => void handleRetryExtraction(true)}
+                        data-testid="extract-explicit-new-attempt-btn"
+                        className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0 text-[#0F2942]"
+                      >
+                        <span>{assistantCopy.startNewAttemptButton}</span>
+                      </Button>
+                    )}
+
+                    {extractFailure.recoveryAction !== 'check_existing' &&
+                      extractFailure.attemptStatus !== 'unknown' && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={
+                            extractRetrying ||
+                            extracting ||
+                            extractCheckingStatus ||
+                            (extractFailure.attemptStatus === 'busy_wait' &&
+                              extractCountdownSeconds > 0)
+                          }
+                          onClick={() => void handleRetryExtraction(false)}
+                          data-testid="extract-try-again-btn"
+                          className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0 bg-white"
+                        >
+                          <span>{assistantCopy.tryAgainButton}</span>
+                        </Button>
+                      )}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={!aiExtractAllowed || extracting || saving}
+                  disabled={!aiExtractAllowed || extracting || extractRetrying || saving}
                   onClick={() => void handleExtractEmail()}
                   data-testid="extract-inquiry-btn"
                 >
@@ -640,7 +1105,7 @@ export function SalesInquiriesPage({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={extracting || saving}
+                  disabled={extracting || extractRetrying || saving}
                   onClick={handleOpenManualEntry}
                   data-testid="manual-inquiry-btn"
                 >
@@ -653,10 +1118,13 @@ export function SalesInquiriesPage({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  disabled={extracting}
+                  disabled={extracting || extractRetrying}
                   onClick={() => {
                     setRawEmailText('');
                     setExtractError(null);
+                    setExtractFailure(null);
+                    setExtractStillRunningMsg(null);
+                    setExtractOperationId(null);
                   }}
                   data-testid="clear-email-btn"
                 >
@@ -679,6 +1147,21 @@ export function SalesInquiriesPage({
           </CardHeader>
           <CardContent className="p-5">
             <form onSubmit={(e) => void handleSaveInquiry(e)} className="space-y-5">
+              {extractionIsPartial && (
+                <div
+                  role="status"
+                  data-testid="extract-partial-banner"
+                  className="flex items-start gap-2 rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs text-[#92400E]"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div className="space-y-0.5">
+                    <div className="font-semibold">{copy.partialExtractionBanner}</div>
+                    {extractionPartialNotice && (
+                      <div className="text-[11px]">{extractionPartialNotice}</div>
+                    )}
+                  </div>
+                </div>
+              )}
               {formError && (
                 <div
                   role="alert"
@@ -1038,8 +1521,27 @@ export function SalesInquiriesPage({
                           <td className="px-4 py-2.5 font-mono text-[#475569]">
                             {inq.incoterm || '—'}
                           </td>
-                          <td className="px-4 py-2.5 font-semibold text-[#0D9488] whitespace-nowrap">
-                            {copy.statusInquiry}
+                          <td className="px-4 py-2.5 whitespace-nowrap">
+                            {inq.status === 'approved' ? (
+                              <span className="inline-flex items-center gap-1 rounded border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#065F46]">
+                                <Lock className="h-3 w-3" />
+                                <span>
+                                  {copy.statusApprovedLabel} (v
+                                  {inq.activeQuotationVersion || 1})
+                                </span>
+                              </span>
+                            ) : inq.status === 'draft' ||
+                              inq.quotationCalculation ||
+                              inq.quotationDraftText ? (
+                              <span className="inline-flex items-center rounded border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-semibold text-[#0F2942]">
+                                {copy.statusDraftLabel} (v
+                                {inq.activeQuotationVersion || 1})
+                              </span>
+                            ) : (
+                              <span className="font-semibold text-[#0D9488]">
+                                {copy.statusInquiry}
+                              </span>
+                            )}
                           </td>
                           <td className="px-4 py-2.5 text-end whitespace-nowrap">
                             <div className="inline-flex items-center gap-3">
@@ -1082,23 +1584,172 @@ export function SalesInquiriesPage({
                                   <div className="text-xs font-semibold text-[#0F172A]">
                                     {copy.detailsTitle} · {inq.exporterCompanyName}
                                   </div>
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={!aiExtractAllowed || inquiryHintLoading}
-                                    onClick={() => void handleRequestInquiryReview(inq)}
-                                    data-testid="inquiry-screen-hint-btn"
-                                    className="h-7 px-2.5 text-[11px]"
-                                  >
-                                    <Sparkles className="h-3 w-3 text-[#0D9488]" />
-                                    <span>
-                                      {inquiryHintLoading
-                                        ? assistantCopy.screenHintLoading
-                                        : assistantCopy.inquiryReviewButton}
-                                    </span>
-                                  </Button>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {onUpdateInquiry &&
+                                      inq.status !== 'approved' &&
+                                      editingInquiryId !== inq.id && (
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={saving}
+                                        onClick={() => {
+                                          setEditingInquiryId(inq.id);
+                                          setEditQtyText(
+                                            inq.quantityValue !== null
+                                              ? String(inq.quantityValue)
+                                              : ''
+                                          );
+                                          setEditUnitText(inq.quantityUnit || '');
+                                          setEditIncotermText(inq.incoterm || '');
+                                          setEditDestinationText(
+                                            inq.destinationCountry || ''
+                                          );
+                                          setEditError(null);
+                                        }}
+                                        data-testid={`edit-inquiry-btn-${inq.inquiryCode}`}
+                                        className="h-7 px-2.5 text-[11px]"
+                                      >
+                                        <span>{copy.editInquiryButton}</span>
+                                      </Button>
+                                    )}
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={!aiExtractAllowed || inquiryHintLoading}
+                                      onClick={() => void handleRequestInquiryReview(inq)}
+                                      data-testid="inquiry-screen-hint-btn"
+                                      className="h-7 px-2.5 text-[11px]"
+                                    >
+                                      <Sparkles className="h-3 w-3 text-[#0D9488]" />
+                                      <span>
+                                        {inquiryHintLoading
+                                          ? assistantCopy.screenHintLoading
+                                          : assistantCopy.inquiryReviewButton}
+                                      </span>
+                                    </Button>
+                                  </div>
                                 </div>
+
+                                {editingInquiryId === inq.id && onUpdateInquiry && (
+                                  <form
+                                    onSubmit={async (e) => {
+                                      e.preventDefault();
+                                      const trimmedQ = editQtyText.replace(/,/g, '').trim();
+                                      let parsedQ: number | null = null;
+                                      if (trimmedQ !== '') {
+                                        const num = Number(trimmedQ);
+                                        if (!Number.isFinite(num) || num <= 0) {
+                                          setEditError(copy.quantityValidationError);
+                                          return;
+                                        }
+                                        parsedQ = num;
+                                      }
+                                      setEditError(null);
+                                      try {
+                                        await onUpdateInquiry(inq.id, {
+                                          quantityValue: parsedQ,
+                                          quantityUnit: editUnitText.trim(),
+                                          incoterm: editIncotermText.trim().toUpperCase(),
+                                          destinationCountry: editDestinationText.trim(),
+                                        });
+                                        setEditingInquiryId(null);
+                                      } catch (err) {
+                                        setEditError(
+                                          err instanceof Error
+                                            ? err.message
+                                            : copy.validationError
+                                        );
+                                      }
+                                    }}
+                                    data-testid={`edit-inquiry-form-${inq.inquiryCode}`}
+                                    className="rounded-md border border-[#CBD5E1] bg-white p-3 space-y-3"
+                                  >
+                                    {editError && (
+                                      <div
+                                        role="alert"
+                                        className="rounded border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5 text-xs text-[#991B1B]"
+                                      >
+                                        {editError}
+                                      </div>
+                                    )}
+                                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                      <div className="space-y-1">
+                                        <label className="text-[11px] font-semibold text-[#0F172A]">
+                                          {copy.quantityValueLabel}
+                                        </label>
+                                        <Input
+                                          type="number"
+                                          min="1"
+                                          step="any"
+                                          value={editQtyText}
+                                          onChange={(e) => setEditQtyText(e.target.value)}
+                                          data-testid="edit-inquiry-quantity-input"
+                                          className="h-8 text-xs"
+                                        />
+                                      </div>
+                                      <div className="space-y-1">
+                                        <label className="text-[11px] font-semibold text-[#0F172A]">
+                                          {copy.quantityUnitLabel}
+                                        </label>
+                                        <Input
+                                          value={editUnitText}
+                                          onChange={(e) => setEditUnitText(e.target.value)}
+                                          className="h-8 text-xs"
+                                        />
+                                      </div>
+                                      <div className="space-y-1">
+                                        <label className="text-[11px] font-semibold text-[#0F172A]">
+                                          {copy.incotermLabel}
+                                        </label>
+                                        <Input
+                                          value={editIncotermText}
+                                          onChange={(e) => setEditIncotermText(e.target.value)}
+                                          data-testid="edit-inquiry-incoterm-input"
+                                          className="h-8 text-xs"
+                                        />
+                                      </div>
+                                      <div className="space-y-1">
+                                        <label className="text-[11px] font-semibold text-[#0F172A]">
+                                          {copy.destinationLabel}
+                                        </label>
+                                        <Input
+                                          value={editDestinationText}
+                                          onChange={(e) =>
+                                            setEditDestinationText(e.target.value)
+                                          }
+                                          className="h-8 text-xs"
+                                        />
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <Button
+                                        type="submit"
+                                        variant="secondary"
+                                        size="sm"
+                                        disabled={saving}
+                                        data-testid="save-inquiry-edit-btn"
+                                        className="h-7 px-3 text-[11px]"
+                                      >
+                                        {copy.saveChangesButton}
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        disabled={saving}
+                                        onClick={() => {
+                                          setEditingInquiryId(null);
+                                          setEditError(null);
+                                        }}
+                                        className="h-7 px-2.5 text-[11px]"
+                                      >
+                                        {copy.cancelEditButton}
+                                      </Button>
+                                    </div>
+                                  </form>
+                                )}
 
                                 {inquiryHintsById[inq.id] && (
                                   <div
@@ -1213,6 +1864,93 @@ export function SalesInquiriesPage({
                                     </div>
                                   </div>
                                 </div>
+
+                                <OfferedItemAndPricingPanel
+                                  locale={locale}
+                                  inquiry={inq}
+                                  sellableItems={sellableItems}
+                                  catalogLoading={catalogLoading}
+                                  dataScope={dataScope}
+                                  saving={saving}
+                                  aiEnabled={aiExtractAllowed}
+                                  onCreateSellableItem={async (input) => {
+                                    const res = await createSellableItemRequest(input);
+                                    setSellableItems(res.items);
+                                    return res.item;
+                                  }}
+                                  onLoadTestData={async () => {
+                                    const res = await loadTestSellableItemsRequest();
+                                    setSellableItems(res.items);
+                                  }}
+                                  onDeleteSellableItem={async (itemId) => {
+                                    const next = await deleteSellableItemRequest(itemId);
+                                    setSellableItems(next);
+                                  }}
+                                  onSelectOfferedItem={async (itemId) => {
+                                    if (!onUpdateInquiry) return;
+                                    await onUpdateInquiry(inq.id, { offeredItemId: itemId });
+                                  }}
+                                  onSavePricingInputs={async (
+                                    pricingInputs: IncotermPricingInputs
+                                  ) => {
+                                    if (!onUpdateInquiry) return;
+                                    await onUpdateInquiry(inq.id, { pricingInputs });
+                                  }}
+                                />
+
+                                {(() => {
+                                  const p = inq.pricingInputs;
+                                  const missingList: string[] = [];
+                                  if (!inq.offeredItem) missingList.push(copy.chosenItemLabel);
+                                  if (!inq.incoterm.trim()) missingList.push(copy.incotermLabel);
+                                  if (inq.quantityValue === null || inq.quantityValue <= 0) {
+                                    missingList.push(copy.quantityValueLabel);
+                                  }
+                                  if (!p.costCurrency.trim()) missingList.push(copy.costCurrencyLabel);
+                                  if (!p.unitBasis.trim()) missingList.push(copy.unitBasisLabel);
+                                  if (
+                                    p.costCurrency.trim() &&
+                                    p.quoteCurrency.trim() &&
+                                    p.costCurrency.trim().toUpperCase() !==
+                                      p.quoteCurrency.trim().toUpperCase() &&
+                                    (p.exchangeRate === null || p.exchangeRate <= 0)
+                                  ) {
+                                    missingList.push(
+                                      `${copy.exchangeRateLabel} (${p.costCurrency} -> ${p.quoteCurrency})`
+                                    );
+                                  }
+                                  const compLabels = [
+                                    { key: 'productCostPerUnit' as const, label: copy.compProductCost },
+                                    { key: 'packagingCostPerUnit' as const, label: copy.compPackagingCost },
+                                    { key: 'inlandTransportFixed' as const, label: copy.compInlandTransport },
+                                    { key: 'exportDocsFixed' as const, label: copy.compExportDocs },
+                                    { key: 'freightFixed' as const, label: copy.compFreight },
+                                    { key: 'insuranceFixed' as const, label: copy.compInsurance },
+                                  ];
+                                  for (const comp of compLabels) {
+                                    if (p.coveredComponents.includes(comp.key)) {
+                                      const val = p[comp.key];
+                                      if (val === null || val < 0) {
+                                        missingList.push(comp.label);
+                                      }
+                                    }
+                                  }
+                                  return (
+                                    <QuotationWorkflowPanel
+                                      locale={locale}
+                                      inquiry={inq}
+                                      dataScope={dataScope}
+                                      saving={saving}
+                                      aiEnabled={aiExtractAllowed}
+                                      pricingBlocked={missingList.length > 0}
+                                      missingPricingInputs={missingList}
+                                      onInquiryUpdated={(updated) => {
+                                        setEditingInquiryId(null);
+                                        onInquiryReplaced?.(updated);
+                                      }}
+                                    />
+                                  );
+                                })()}
                                 {inq.rawEmailText && (
                                   <div className="border-t border-[#E2E8F0] pt-2.5">
                                     <div className="text-[11px] font-semibold text-[#64748B]">
@@ -1221,6 +1959,30 @@ export function SalesInquiriesPage({
                                     <p className="mt-1 whitespace-pre-wrap text-xs text-[#334155]">
                                       {inq.rawEmailText}
                                     </p>
+                                  </div>
+                                )}
+                                {Array.isArray(inq.history) && inq.history.length > 0 && (
+                                  <div
+                                    data-testid={`inquiry-history-${inq.inquiryCode}`}
+                                    className="border-t border-[#E2E8F0] pt-2.5 space-y-1.5"
+                                  >
+                                    <div className="text-[11px] font-semibold text-[#64748B]">
+                                      {copy.historyTitle}
+                                    </div>
+                                    <ul className="space-y-1 text-[11px] text-[#334155]">
+                                      {inq.history.map((h) => (
+                                        <li key={h.id} className="flex flex-wrap items-center gap-2">
+                                          <span className="font-semibold text-[#0F2942]">
+                                            {h.source === 'assistant_proposal'
+                                              ? copy.historyAssistantTag
+                                              : h.source === 'manual_edit'
+                                                ? copy.historyManualTag
+                                                : copy.statusInquiry}
+                                          </span>
+                                          <span>· {h.summary}</span>
+                                        </li>
+                                      ))}
+                                    </ul>
                                   </div>
                                 )}
                               </div>

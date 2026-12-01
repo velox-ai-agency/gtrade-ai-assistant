@@ -14,7 +14,10 @@ import {
   ScopedRecordRef,
 } from '../../types/hermes';
 import { ModuleId } from '../../types/navigation';
-import { SideAssistantPanel } from '../assistant/SideAssistantPanel';
+import {
+  ProposalAppliedCallbackPayload,
+  SideAssistantPanel,
+} from '../assistant/SideAssistantPanel';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 
@@ -41,6 +44,7 @@ interface AppShellProps {
   onRefreshHermesStatus: () => Promise<void>;
   onVerifyHermesControls: () => Promise<void>;
   onChangeDataScope: (mode: DataClassificationMode) => void;
+  onProposalApplied?: (payload: ProposalAppliedCallbackPayload) => void;
   onToggleSidebarCollapse: () => void;
   onSetMobileMenuOpen: (open: boolean) => void;
   onSelectModule: (id: ModuleId) => void;
@@ -76,6 +80,7 @@ export function AppShell({
   onRefreshHermesStatus,
   onVerifyHermesControls,
   onChangeDataScope,
+  onProposalApplied,
   onToggleSidebarCollapse,
   onSetMobileMenuOpen,
   onSelectModule,
@@ -123,6 +128,7 @@ export function AppShell({
           onMarkAllNotificationsRead={onMarkAllNotificationsRead}
           assistantOpen={assistantOpen}
           onToggleAssistant={onToggleAssistant}
+          hermesStatus={hermesStatus}
         />
 
         {/* Honest Sample-Data & Architecture Notice */}
@@ -147,6 +153,7 @@ export function AppShell({
             onChangeDataScope={onChangeDataScope}
             onRefreshStatus={onRefreshHermesStatus}
             onVerifyControls={onVerifyHermesControls}
+            onProposalApplied={onProposalApplied}
             onClose={onCloseAssistant}
           />
         </div>

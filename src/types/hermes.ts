@@ -57,6 +57,35 @@ export interface ScopedContextPacket {
   userMessage?: string;
 }
 
+export type ProposalStatus = 'pending' | 'applied' | 'dismissed' | 'rejected';
+
+export type ProposalRejectionKind =
+  | 'unknown_field'
+  | 'invalid_value'
+  | 'forbidden_action'
+  | 'non_editable_state';
+
+export interface AssistantProposal {
+  id: string;
+  recordType: ScopedRecordType;
+  recordId: string;
+  field: string;
+  fieldLabel: string;
+  action?: string;
+  currentValue: string | number | null;
+  proposedValue: string | number | null;
+  reason: string;
+  status: ProposalStatus;
+  rejectionKind?: ProposalRejectionKind;
+  rejectionReason?: string;
+  requiresNewVersion?: boolean;
+  blockedByPartial?: boolean;
+  partialConfirmed?: boolean;
+  createdAt: string;
+  appliedAt?: string;
+  dismissedAt?: string;
+}
+
 export interface AssistantConversationMessage {
   id: string;
   recordType: ScopedRecordType;
@@ -67,6 +96,15 @@ export interface AssistantConversationMessage {
   question: string;
   reply: string;
   label: 'AI suggestion';
+  proposals?: AssistantProposal[];
+  isPartial?: boolean;
+  partialNotice?: string;
+  finishReason?: string;
+  malformedStructuredOutput?: boolean;
+  malformedNotice?: string;
+  operationId?: string;
+  attemptId?: string;
+  idempotencyKey?: string;
   createdAt: string;
 }
 
@@ -99,6 +137,86 @@ export interface HermesStatusPayload {
   userMessage: string;
   adminMessage: string | null;
   checkedAt: string;
+  appMode?: 'demo' | 'live';
+  activeProvider?: 'demo_gemini' | 'hermes' | 'custom_llm' | 'gemini';
+  providerLabel?: string;
+  databaseLabel?: string;
+}
+
+export type HermesOperationKind =
+  | 'assistant_ask'
+  | 'inquiry_extract'
+  | 'screen_hint'
+  | 'quote_draft'
+  | 'market_analyze';
+
+export type HermesAttemptStatus =
+  | 'running'
+  | 'completed'
+  | 'partial_completed'
+  | 'uncertain_timeout'
+  | 'uncertain_connection'
+  | 'unknown'
+  | 'failed'
+  | 'cancelled'
+  | 'interrupted'
+  | 'busy_wait'
+  | 'auth_error'
+  | 'conflict'
+  | 'malformed_output';
+
+export type HermesRecoveryAction = 'check_existing' | 'new_attempt' | 'none';
+
+export interface HermesAttemptRecord {
+  attemptId: string;
+  idempotencyKey: string;
+  runId?: string;
+  status: HermesAttemptStatus;
+  recoveryAction: HermesRecoveryAction;
+  errorCode?: string;
+  userMessage: string;
+  progressSteps: string[];
+  retryAfterSeconds?: number;
+  retryAvailableAt?: string;
+  finishReason?: string;
+  isPartial?: boolean;
+  malformedOutput?: boolean;
+  rawOutputNote?: string;
+  savedResultApplied: boolean;
+  duplicateInHistoryOnly: boolean;
+  resultData?: Record<string, unknown>;
+  startedAt: string;
+  finishedAt?: string;
+}
+
+export interface HermesOperationRequestSnapshot {
+  kind: HermesOperationKind;
+  screenName: string;
+  dataScope: DataClassificationMode;
+  recordType: ScopedRecordType;
+  recordId: string;
+  taskType: ScopedTaskType;
+  exporterProfileId?: string | null;
+  openDraftSnapshot?: Record<string, unknown> | null;
+  message?: string;
+  rawText?: string;
+  prompt?: string;
+}
+
+export interface HermesOperationRecord {
+  operationId: string;
+  kind: HermesOperationKind;
+  actionLabel: string;
+  recordType: ScopedRecordType;
+  recordId: string;
+  inputHash: string;
+  requestSnapshot: HermesOperationRequestSnapshot;
+  attempts: HermesAttemptRecord[];
+  hasSavedResult: boolean;
+  savedAttemptId: string | null;
+  savedResult?: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface HermesAssistantAskResponse {
@@ -106,13 +224,22 @@ export interface HermesAssistantAskResponse {
   label: 'AI suggestion';
   reply: string;
   operationId: string;
+  attemptId?: string;
   idempotencyKey: string;
   runId?: string;
   runtimeKind: HermesRuntimeKind;
   dataScope: DataClassificationMode;
   scopeLabel: string;
   sessionId: string;
+  isPartial?: boolean;
+  partialNotice?: string;
+  finishReason?: string;
+  malformedStructuredOutput?: boolean;
+  malformedNotice?: string;
+  duplicateInHistoryOnly?: boolean;
+  proposals: AssistantProposal[];
   message: AssistantConversationMessage;
+  operation?: HermesOperationRecord;
 }
 
 export interface HermesScreenHintResponse {
@@ -120,10 +247,14 @@ export interface HermesScreenHintResponse {
   label: 'AI suggestion';
   hint: string;
   operationId: string;
+  attemptId?: string;
   idempotencyKey: string;
   runId?: string;
   runtimeKind: HermesRuntimeKind;
   dataScope: DataClassificationMode;
   scopeLabel: string;
   sessionId: string;
+  isPartial?: boolean;
+  partialNotice?: string;
+  operation?: HermesOperationRecord;
 }
