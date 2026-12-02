@@ -369,7 +369,16 @@ export function evaluatePricingReadiness(inquiry: BuyerInquiryRecord): {
     insuranceFixed: 'Insurance (fixed)',
   };
 
-  for (const key of p.coveredComponents) {
+  const term = inquiry.incoterm.trim().toUpperCase();
+  const requiredKeys = new Set<CostComponentKey>(p.coveredComponents);
+  if (term === 'CIF' || term === 'CIP') {
+    requiredKeys.add('freightFixed');
+    requiredKeys.add('insuranceFixed');
+  } else if (term === 'CFR' || term === 'CPT') {
+    requiredKeys.add('freightFixed');
+  }
+
+  for (const key of requiredKeys) {
     const val = p[key];
     if (val === null || val < 0) {
       missingInputs.push(labelMap[key]);

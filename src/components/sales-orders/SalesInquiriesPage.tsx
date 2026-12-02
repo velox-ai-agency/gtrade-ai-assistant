@@ -1927,8 +1927,13 @@ export function SalesInquiriesPage({
                                     { key: 'freightFixed' as const, label: copy.compFreight },
                                     { key: 'insuranceFixed' as const, label: copy.compInsurance },
                                   ];
+                                  const term = inq.incoterm.trim().toUpperCase();
                                   for (const comp of compLabels) {
-                                    if (p.coveredComponents.includes(comp.key)) {
+                                    const mandatoryForTerm =
+                                      ((term === 'CIF' || term === 'CIP') &&
+                                        (comp.key === 'freightFixed' || comp.key === 'insuranceFixed')) ||
+                                      ((term === 'CFR' || term === 'CPT') && comp.key === 'freightFixed');
+                                    if (p.coveredComponents.includes(comp.key) || mandatoryForTerm) {
                                       const val = p[comp.key];
                                       if (val === null || val < 0) {
                                         missingList.push(comp.label);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CompanyProfileOnboardingPage } from './components/company-onboarding/CompanyProfileOnboardingPage';
+import { CrmCustomersPage } from './components/crm-customers/CrmCustomersPage';
 import { ExecutiveDashboard } from './components/dashboard/ExecutiveDashboard';
 import { AiSkillsKnowledgePage } from './components/intelligence/AiSkillsKnowledgePage';
 import { AiWorkforcePage } from './components/intelligence/AiWorkforcePage';
@@ -50,6 +51,10 @@ import { SeasonalityCalendarPage } from './components/product-catalog/Seasonalit
 import { VarietiesCultivarsPage } from './components/product-catalog/VarietiesCultivarsPage';
 import { SalesInquiriesPage } from './components/sales-orders/SalesInquiriesPage';
 import { SystemConfigurationPage } from './components/settings/SystemConfigurationPage';
+import { FarmsSuppliersPage } from './components/supply-chain/FarmsSuppliersPage';
+import { ProcurementSourcingPage } from './components/supply-chain/ProcurementSourcingPage';
+import { ReceivingQcPage } from './components/supply-chain/ReceivingQcPage';
+import { TasksApprovalsPage } from './components/tasks-approvals/TasksApprovalsPage';
 import { getModuleById, MODULE_REGISTRY } from './config/modules';
 import { getTranslations } from './i18n';
 import { INITIAL_NOTIFICATIONS } from './data/sampleErpData';
@@ -73,6 +78,7 @@ import {
   updateBuyerInquiryRequest,
   writeCachedCompanyProfiles,
 } from './services/companyOnboardingService';
+import { convertLeadToCrmCustomerRequest } from './services/crmService';
 import {
   fetchExecutiveDashboard,
   listCompanies,
@@ -817,6 +823,34 @@ export default function App() {
           />
         );
 
+      case 'tasks_approvals':
+        return (
+          <TasksApprovalsPage
+            locale={locale}
+            dataScope={dataScope}
+            onNavigateModule={handleSelectModule}
+            onScopeChange={(scope) => updateModuleScope('tasks_approvals', scope)}
+            onCrossModuleSync={() => {
+              fetchBuyerInquiries()
+                .then((list) => setBuyerInquiries(list))
+                .catch(() => undefined);
+              fetchCompanyProfilesSnapshot()
+                .then((snap) => setCompanyProfilesSnapshot(snap))
+                .catch(() => undefined);
+            }}
+          />
+        );
+
+      case 'crm_customers':
+        return (
+          <CrmCustomersPage
+            locale={locale}
+            dataScope={dataScope}
+            onNavigateModule={handleSelectModule}
+            onScopeChange={(scope) => updateModuleScope('crm_customers', scope)}
+          />
+        );
+
       case 'lead_generation':
       case 'lg_dashboard':
         return (
@@ -1007,23 +1041,81 @@ export default function App() {
             onSaveQualification={(input) =>
               setLeadState((prev) => saveQualificationAndEvaluate(prev, input).nextState)
             }
-            onConvertToCrm={(leadId) =>
-              setLeadState((prev) => {
-                const crmId = `CRM-CUST-${1050 + prev.leads.length}`;
-                return {
-                  ...prev,
-                  leads: prev.leads.map((l) =>
-                    l.id === leadId
-                      ? {
-                          ...l,
-                          qualificationStatus: 'converted_to_crm',
-                          convertedCustomerId: crmId,
-                        }
-                      : l
-                  ),
-                };
-              })
-            }
+            onConvertToCrm={(leadId) => {
+              const targetLead = leadState.leads.find((l) => l.id === leadId);
+              const company = targetLead
+                ? leadState.companies.find((c) => c.id === targetLead.buyerCompanyId)
+                : undefined;
+              const ddCase = leadState.cases.find((c) => c.leadId === leadId);
+              const primaryContact = company?.contacts[0];
+              const fallbackCode = `CRM-CUST-${1050 + leadState.leads.length}`;
+
+              setLeadState((prev) => ({
+                ...prev,
+                leads: prev.leads.map((l) =>
+                  l.id === leadId
+                    ? {
+                        ...l,
+                        qualificationStatus: 'converted_to_crm',
+                        convertedCustomerId: fallbackCode,
+                      }
+                    : l
+                ),
+              }));
+
+              if (targetLead) {
+                convertLeadToCrmCustomerRequest({
+                  sourceLeadId: targetLead.id,
+                  sourceLeadCode: targetLead.leadCode,
+                  legalName: company?.legalName ?? targetLead.companyName,
+                  country: targetLead.country,
+                  city: company?.regionOrCity,
+                  buyerType: targetLead.buyerType,
+                  accountManager: targetLead.assignedSalesperson,
+                  riskTier:
+                    targetLead.riskLevel === 'high' ||
+                    targetLead.riskLevel === 'critical'
+                      ? 'high'
+                      : targetLead.riskLevel === 'medium'
+                        ? 'medium'
+                        : 'low',
+                  dueDiligenceApproved:
+                    targetLead.dueDiligenceStatus === 'approved' ||
+                    ddCase?.status === 'approved' ||
+                    Boolean(
+                      ddCase?.reviewerDecisions.some(
+                        (d) => d.decision === 'approved'
+                      )
+                    ),
+                  productFocus: targetLead.productInterests,
+                  requiredCertifications: company?.certificationsRequired,
+                  primaryContact: primaryContact
+                    ? {
+                        fullName: primaryContact.fullName,
+                        roleTitle: primaryContact.position,
+                        email: primaryContact.businessEmail ?? undefined,
+                        phone: primaryContact.phone ?? undefined,
+                      }
+                    : undefined,
+                  portName: company?.tradeRecords[0]?.portOfEntry,
+                })
+                  .then((res) => {
+                    setLeadState((prev) => ({
+                      ...prev,
+                      leads: prev.leads.map((l) =>
+                        l.id === leadId
+                          ? {
+                              ...l,
+                              qualificationStatus: 'converted_to_crm',
+                              convertedCustomerId: res.customer.customerCode,
+                            }
+                          : l
+                      ),
+                    }));
+                  })
+                  .catch(() => undefined);
+              }
+            }}
           />
         );
 
@@ -1877,6 +1969,38 @@ export default function App() {
             locale={locale}
             hermesStatus={hermesStatus}
             onStatusUpdated={(nextStatus) => setHermesStatus(nextStatus)}
+          />
+        );
+
+      case 'farms_suppliers':
+        return (
+          <FarmsSuppliersPage
+            locale={locale}
+            dataScope={dataScope}
+            onNavigateModule={handleSelectModule}
+            onScopeChange={(scope) => updateModuleScope('farms_suppliers', scope)}
+          />
+        );
+
+      case 'procurement_sourcing':
+        return (
+          <ProcurementSourcingPage
+            locale={locale}
+            dataScope={dataScope}
+            onNavigateModule={handleSelectModule}
+            onScopeChange={(scope) =>
+              updateModuleScope('procurement_sourcing', scope)
+            }
+          />
+        );
+
+      case 'receiving_qc':
+        return (
+          <ReceivingQcPage
+            locale={locale}
+            dataScope={dataScope}
+            onNavigateModule={handleSelectModule}
+            onScopeChange={(scope) => updateModuleScope('receiving_qc', scope)}
           />
         );
 

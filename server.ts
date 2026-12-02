@@ -96,6 +96,61 @@ import {
   WorkflowChannel,
 } from './src/types/phase07';
 import { UpdateSystemRuntimeSettingsInput } from './src/types/systemSettings';
+import {
+  createCustomApprovalRequest,
+  createTaskAssignment,
+  createWorkflowRule,
+  decideUnifiedApprovalItem,
+  escalateOverdueWorkflowItems,
+  generateWorkflowAdvisoryTriage,
+  getWorkflowEngineSnapshot,
+  updateTaskAssignment,
+  updateWorkflowRule,
+} from './server/workflowEngineStore';
+import {
+  ApprovalDecisionAction,
+  TaskAssignmentStatus,
+  WorkflowDomainCategory,
+  WorkflowPriority,
+} from './src/types/workflow';
+import { ModuleId } from './src/types/navigation';
+import {
+  addCustomerContact,
+  addCustomerDestinationPort,
+  convertLeadToCrmCustomer,
+  createCrmCustomer,
+  generateCrmCustomerBrief,
+  getCrmCustomersSnapshot,
+  stageCreditLimitReviewInWorkflow,
+  updateCrmCustomer,
+} from './server/crmCustomersStore';
+import {
+  CrmCustomerAccount,
+  CrmCustomerContact,
+  CrmDestinationPort,
+  CustomerAccountStatus,
+  IncotermCode,
+  PaymentTermCode,
+} from './src/types/crm';
+import {
+  addSupplierFarmBlock,
+  approveSupplyChainPurchaseOrder,
+  cancelSupplyChainPurchaseOrder,
+  createSupplyChainPurchaseOrder,
+  createSupplyChainSupplier,
+  generateSupplyChainAdvisory,
+  getSupplyChainSnapshot,
+  recordGoodsReceiptAndQc,
+  updateQcInspectionLabAndDecision,
+  updateSupplyChainSupplier,
+} from './server/supplyChainStore';
+import {
+  MrlLabStatus,
+  ProcurementModel,
+  SupplierKind,
+  SupplierPaymentTerm,
+  SupplierStatus,
+} from './src/types/supplyChain';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1605,6 +1660,727 @@ export function createApp() {
       res.status(errObj.statusCode ?? 400).json({
         error: errObj.code ?? 'WORKFLOW_TRIGGER_ERROR',
         message: errObj.message || 'Unable to trigger automation workflow.',
+      });
+    }
+  });
+
+  // Phase 02: Core Workflow Engine & Tasks & Approvals
+  app.get('/api/workflow/state', async (_req: Request, res: Response) => {
+    try {
+      const snapshot = await getWorkflowEngineSnapshot();
+      res.json(snapshot);
+    } catch (err) {
+      res.status(500).json({
+        error: 'WORKFLOW_READ_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to load workflow & approval queue state.',
+      });
+    }
+  });
+
+  app.post('/api/workflow/rules', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        name?: string;
+        nameAr?: string;
+        category?: WorkflowDomainCategory;
+        triggerCondition?: string;
+        firstRoleLabel?: string;
+        secondRoleLabel?: string;
+        slaHours?: number;
+      };
+      const snapshot = await createWorkflowRule({
+        name: body.name ?? '',
+        nameAr: body.nameAr,
+        category: body.category ?? 'commercial_quotation',
+        triggerCondition: body.triggerCondition ?? '',
+        firstRoleLabel: body.firstRoleLabel ?? '',
+        secondRoleLabel: body.secondRoleLabel,
+        slaHours: body.slaHours,
+      });
+      res.status(201).json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'WORKFLOW_RULE_CREATE_ERROR',
+        message: errObj.message || 'Unable to create workflow approval rule.',
+      });
+    }
+  });
+
+  app.patch('/api/workflow/rules/:id', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        enabled?: boolean;
+        slaHours?: number;
+      };
+      const snapshot = await updateWorkflowRule(req.params.id, body);
+      res.json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'WORKFLOW_RULE_UPDATE_ERROR',
+        message: errObj.message || 'Unable to update workflow rule.',
+      });
+    }
+  });
+
+  app.post('/api/workflow/approvals', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        title?: string;
+        workflowRuleId?: string;
+        priority?: WorkflowPriority;
+        requestedBy?: string;
+        summary?: string;
+        amountDisplay?: string;
+        linkedModuleId?: ModuleId;
+        referenceCode?: string;
+      };
+      const snapshot = await createCustomApprovalRequest({
+        title: body.title ?? '',
+        workflowRuleId: body.workflowRuleId ?? '',
+        priority: body.priority,
+        requestedBy: body.requestedBy,
+        summary: body.summary ?? '',
+        amountDisplay: body.amountDisplay,
+        linkedModuleId: body.linkedModuleId,
+        referenceCode: body.referenceCode,
+      });
+      res.status(201).json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'APPROVAL_STAGE_ERROR',
+        message: errObj.message || 'Unable to stage multi-stage approval request.',
+      });
+    }
+  });
+
+  app.post(
+    '/api/workflow/approvals/:source/:id/decision',
+    async (req: Request, res: Response) => {
+      try {
+        const body = (req.body ?? {}) as {
+          action?: ApprovalDecisionAction;
+          reviewerNote?: string;
+          actorLabel?: string;
+        };
+        const snapshot = await decideUnifiedApprovalItem({
+          source: req.params.source,
+          id: req.params.id,
+          action: body.action as ApprovalDecisionAction,
+          reviewerNote: body.reviewerNote,
+          actorLabel: body.actorLabel,
+        });
+        res.json(snapshot);
+      } catch (err) {
+        const errObj = err as Error & { statusCode?: number; code?: string };
+        res.status(errObj.statusCode ?? 400).json({
+          error: errObj.code ?? 'APPROVAL_DECISION_ERROR',
+          message: errObj.message || 'Unable to record approval decision.',
+        });
+      }
+    }
+  );
+
+  app.post('/api/workflow/tasks', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        title?: string;
+        category?: WorkflowDomainCategory;
+        assigneeName?: string;
+        assigneeRole?: string;
+        priority?: WorkflowPriority;
+        dueDate?: string;
+        linkedModuleId?: ModuleId;
+        linkedRecordRef?: string;
+        notes?: string;
+      };
+      const snapshot = await createTaskAssignment({
+        title: body.title ?? '',
+        category: body.category,
+        assigneeName: body.assigneeName ?? '',
+        assigneeRole: body.assigneeRole,
+        priority: body.priority,
+        dueDate: body.dueDate ?? '',
+        linkedModuleId: body.linkedModuleId,
+        linkedRecordRef: body.linkedRecordRef,
+        notes: body.notes,
+      });
+      res.status(201).json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'TASK_CREATE_ERROR',
+        message: errObj.message || 'Unable to create task assignment.',
+      });
+    }
+  });
+
+  app.patch('/api/workflow/tasks/:id', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        status?: TaskAssignmentStatus;
+        priority?: WorkflowPriority;
+        assigneeName?: string;
+        notes?: string;
+      };
+      const snapshot = await updateTaskAssignment(req.params.id, body);
+      res.json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'TASK_UPDATE_ERROR',
+        message: errObj.message || 'Unable to update task assignment.',
+      });
+    }
+  });
+
+  app.post('/api/workflow/tasks/escalate-overdue', async (_req: Request, res: Response) => {
+    try {
+      const result = await escalateOverdueWorkflowItems();
+      res.json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 500).json({
+        error: errObj.code ?? 'SLA_ESCALATION_ERROR',
+        message: errObj.message || 'Unable to escalate overdue items.',
+      });
+    }
+  });
+
+  app.post('/api/workflow/triage', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as { dataScope?: DataClassificationMode };
+      const snapshot = await generateWorkflowAdvisoryTriage(
+        body.dataScope === 'real_data' ? 'real_data' : 'test_data'
+      );
+      res.json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 502).json({
+        error: errObj.code ?? 'WORKFLOW_TRIAGE_ERROR',
+        message:
+          errObj.message || 'Unable to generate advisory priority triage right now.',
+      });
+    }
+  });
+
+  // Phase 03: CRM Customers & Verified Buyer Accounts
+  app.get('/api/crm/customers', async (_req: Request, res: Response) => {
+    try {
+      const snapshot = await getCrmCustomersSnapshot();
+      res.json(snapshot);
+    } catch (err) {
+      res.status(500).json({
+        error: 'CRM_READ_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to load CRM customer accounts.',
+      });
+    }
+  });
+
+  app.post('/api/crm/customers', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        legalName?: string;
+        tradingName?: string;
+        country?: string;
+        city?: string;
+        buyerType?: string;
+        accountManager?: string;
+        paymentTerm?: PaymentTermCode;
+        preferredIncoterm?: IncotermCode;
+        preferredCurrency?: CrmCustomerAccount['preferredCurrency'];
+        creditLimitUsd?: number;
+        productFocus?: string[];
+        requiredCertifications?: string[];
+        primaryContactName?: string;
+        primaryContactEmail?: string;
+        primaryContactPhone?: string;
+        portName?: string;
+        unLocode?: string;
+        notes?: string;
+      };
+      const result = await createCrmCustomer({
+        legalName: body.legalName ?? '',
+        tradingName: body.tradingName,
+        country: body.country ?? '',
+        city: body.city,
+        buyerType: body.buyerType,
+        accountManager: body.accountManager,
+        paymentTerm: body.paymentTerm,
+        preferredIncoterm: body.preferredIncoterm,
+        preferredCurrency: body.preferredCurrency,
+        creditLimitUsd: body.creditLimitUsd,
+        productFocus: body.productFocus,
+        requiredCertifications: body.requiredCertifications,
+        primaryContactName: body.primaryContactName,
+        primaryContactEmail: body.primaryContactEmail,
+        primaryContactPhone: body.primaryContactPhone,
+        portName: body.portName,
+        unLocode: body.unLocode,
+        notes: body.notes,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'CRM_CREATE_ERROR',
+        message: errObj.message || 'Unable to create CRM customer account.',
+      });
+    }
+  });
+
+  app.post('/api/crm/customers/convert-lead', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        sourceLeadId?: string;
+        sourceLeadCode?: string;
+        legalName?: string;
+        country?: string;
+        city?: string;
+        buyerType?: string;
+        accountManager?: string;
+        riskTier?: 'low' | 'medium' | 'high';
+        dueDiligenceApproved?: boolean;
+        productFocus?: string[];
+        requiredCertifications?: string[];
+        primaryContact?: {
+          fullName?: string;
+          roleTitle?: string;
+          email?: string;
+          phone?: string;
+        };
+        portName?: string;
+      };
+      const result = await convertLeadToCrmCustomer({
+        sourceLeadId: body.sourceLeadId ?? '',
+        sourceLeadCode: body.sourceLeadCode,
+        legalName: body.legalName ?? '',
+        country: body.country ?? '',
+        city: body.city,
+        buyerType: body.buyerType,
+        accountManager: body.accountManager,
+        riskTier: body.riskTier,
+        dueDiligenceApproved: body.dueDiligenceApproved,
+        productFocus: body.productFocus,
+        requiredCertifications: body.requiredCertifications,
+        primaryContact: body.primaryContact,
+        portName: body.portName,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'CRM_CONVERT_ERROR',
+        message: errObj.message || 'Unable to convert lead into CRM customer.',
+      });
+    }
+  });
+
+  app.patch('/api/crm/customers/:id', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        status?: CustomerAccountStatus;
+        paymentTerm?: PaymentTermCode;
+        preferredIncoterm?: IncotermCode;
+        preferredCurrency?: CrmCustomerAccount['preferredCurrency'];
+        creditLimitUsd?: number;
+        openExposureUsd?: number;
+        accountManager?: string;
+        notes?: string;
+      };
+      const snapshot = await updateCrmCustomer(req.params.id, body);
+      res.json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'CRM_UPDATE_ERROR',
+        message: errObj.message || 'Unable to update CRM customer account.',
+      });
+    }
+  });
+
+  app.post('/api/crm/customers/:id/contacts', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        fullName?: string;
+        roleTitle?: string;
+        email?: string;
+        phone?: string;
+        receivingRole?: CrmCustomerContact['receivingRole'];
+        isPrimary?: boolean;
+      };
+      const snapshot = await addCustomerContact(req.params.id, {
+        fullName: body.fullName ?? '',
+        roleTitle: body.roleTitle,
+        email: body.email,
+        phone: body.phone,
+        receivingRole: body.receivingRole,
+        isPrimary: body.isPrimary,
+      });
+      res.status(201).json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'CRM_CONTACT_ERROR',
+        message: errObj.message || 'Unable to add customer contact.',
+      });
+    }
+  });
+
+  app.post('/api/crm/customers/:id/ports', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        portName?: string;
+        unLocode?: string;
+        country?: string;
+        preferredTransport?: CrmDestinationPort['preferredTransport'];
+        customsBrokerNote?: string;
+      };
+      const snapshot = await addCustomerDestinationPort(req.params.id, {
+        portName: body.portName ?? '',
+        unLocode: body.unLocode,
+        country: body.country,
+        preferredTransport: body.preferredTransport,
+        customsBrokerNote: body.customsBrokerNote,
+      });
+      res.status(201).json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'CRM_PORT_ERROR',
+        message: errObj.message || 'Unable to add destination port.',
+      });
+    }
+  });
+
+  app.post('/api/crm/customers/:id/stage-credit-review', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        proposedCreditLimitUsd?: number;
+        proposedPaymentTerm?: PaymentTermCode;
+        justification?: string;
+      };
+      const snapshot = await stageCreditLimitReviewInWorkflow(req.params.id, {
+        proposedCreditLimitUsd: Number(body.proposedCreditLimitUsd),
+        proposedPaymentTerm: body.proposedPaymentTerm,
+        justification: body.justification ?? '',
+      });
+      res.status(201).json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'CRM_CREDIT_REVIEW_ERROR',
+        message:
+          errObj.message || 'Unable to stage credit review in Tasks & Approvals.',
+      });
+    }
+  });
+
+  app.post('/api/crm/customers/:id/brief', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as { dataScope?: DataClassificationMode };
+      const brief = await generateCrmCustomerBrief(
+        req.params.id,
+        body.dataScope === 'real_data' ? 'real_data' : 'test_data'
+      );
+      res.json(brief);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 502).json({
+        error: errObj.code ?? 'CRM_BRIEF_ERROR',
+        message:
+          errObj.message || 'Unable to generate advisory account brief right now.',
+      });
+    }
+  });
+
+  // Phase 04: Supply Chain (Farms & Suppliers, Procurement & Sourcing, Receiving & QC)
+  app.get('/api/supply-chain/snapshot', async (_req: Request, res: Response) => {
+    try {
+      const snapshot = await getSupplyChainSnapshot();
+      res.json(snapshot);
+    } catch (err) {
+      res.status(500).json({
+        error: 'SUPPLY_CHAIN_READ_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to load supply chain workspace.',
+      });
+    }
+  });
+
+  app.post('/api/supply-chain/suppliers', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        legalName?: string;
+        tradingName?: string;
+        kind?: SupplierKind;
+        governorateOrRegion?: string;
+        country?: string;
+        ggnNumber?: string;
+        ggnExpiryDate?: string;
+        certifications?: string[];
+        cropsSupplied?: string[];
+        defaultPaymentTerm?: SupplierPaymentTerm;
+        capacityMtPerWeek?: number;
+        primaryContactName?: string;
+        primaryContactPhone?: string;
+        initialBlockCode?: string;
+        notes?: string;
+      };
+      const result = await createSupplyChainSupplier({
+        legalName: body.legalName ?? '',
+        tradingName: body.tradingName,
+        kind: body.kind,
+        governorateOrRegion: body.governorateOrRegion ?? '',
+        country: body.country,
+        ggnNumber: body.ggnNumber,
+        ggnExpiryDate: body.ggnExpiryDate,
+        certifications: body.certifications,
+        cropsSupplied: body.cropsSupplied,
+        defaultPaymentTerm: body.defaultPaymentTerm,
+        capacityMtPerWeek: body.capacityMtPerWeek,
+        primaryContactName: body.primaryContactName,
+        primaryContactPhone: body.primaryContactPhone,
+        initialBlockCode: body.initialBlockCode,
+        notes: body.notes,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'SUPPLIER_CREATE_ERROR',
+        message: errObj.message || 'Unable to register farm or supplier.',
+      });
+    }
+  });
+
+  app.patch('/api/supply-chain/suppliers/:id', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        status?: SupplierStatus;
+        ggnNumber?: string;
+        ggnExpiryDate?: string;
+        capacityMtPerWeek?: number;
+        defaultPaymentTerm?: SupplierPaymentTerm;
+        notes?: string;
+      };
+      const snapshot = await updateSupplyChainSupplier(req.params.id, body);
+      res.json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'SUPPLIER_UPDATE_ERROR',
+        message: errObj.message || 'Unable to update supplier record.',
+      });
+    }
+  });
+
+  app.post('/api/supply-chain/suppliers/:id/blocks', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        blockCode?: string;
+        region?: string;
+        cropFocus?: string;
+        acreageFeddans?: number;
+        ggnPlotRef?: string;
+      };
+      const snapshot = await addSupplierFarmBlock(req.params.id, {
+        blockCode: body.blockCode ?? '',
+        region: body.region,
+        cropFocus: body.cropFocus ?? '',
+        acreageFeddans: body.acreageFeddans,
+        ggnPlotRef: body.ggnPlotRef,
+      });
+      res.status(201).json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'BLOCK_CREATE_ERROR',
+        message: errObj.message || 'Unable to add farm block.',
+      });
+    }
+  });
+
+  app.post('/api/supply-chain/purchase-orders', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        supplierId?: string;
+        procurementModel?: ProcurementModel;
+        linkedInquiryCode?: string | null;
+        productName?: string;
+        variety?: string;
+        grade?: string;
+        packagingSpec?: string;
+        orderedQuantityMt?: number;
+        unitPriceUsdPerMt?: number;
+        expectedDeliveryDate?: string;
+        receivingFacility?: string;
+        notes?: string;
+        createdBy?: string;
+      };
+      const result = await createSupplyChainPurchaseOrder({
+        supplierId: body.supplierId ?? '',
+        procurementModel: body.procurementModel,
+        linkedInquiryCode: body.linkedInquiryCode,
+        productName: body.productName ?? '',
+        variety: body.variety,
+        grade: body.grade,
+        packagingSpec: body.packagingSpec,
+        orderedQuantityMt: Number(body.orderedQuantityMt),
+        unitPriceUsdPerMt: Number(body.unitPriceUsdPerMt),
+        expectedDeliveryDate: body.expectedDeliveryDate,
+        receivingFacility: body.receivingFacility,
+        notes: body.notes,
+        createdBy: body.createdBy,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'PO_CREATE_ERROR',
+        message: errObj.message || 'Unable to issue purchase order.',
+      });
+    }
+  });
+
+  app.post('/api/supply-chain/purchase-orders/:id/approve', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as { actorName?: string };
+      const snapshot = await approveSupplyChainPurchaseOrder(
+        req.params.id,
+        body.actorName
+      );
+      res.json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'PO_APPROVE_ERROR',
+        message: errObj.message || 'Unable to approve purchase order.',
+      });
+    }
+  });
+
+  app.post('/api/supply-chain/purchase-orders/:id/cancel', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as { reason?: string };
+      const snapshot = await cancelSupplyChainPurchaseOrder(
+        req.params.id,
+        body.reason
+      );
+      res.json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'PO_CANCEL_ERROR',
+        message: errObj.message || 'Unable to cancel purchase order.',
+      });
+    }
+  });
+
+  app.post('/api/supply-chain/qc-receipts', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        poId?: string;
+        farmBlockCode?: string;
+        grossWeightKg?: number;
+        tareWeightKg?: number;
+        pulpTempC?: number;
+        brixPercent?: number | null;
+        defectPercent?: number;
+        maxAllowedDefectPercent?: number;
+        mrlLabRef?: string;
+        mrlStatus?: MrlLabStatus;
+        inspectorName?: string;
+        notes?: string;
+      };
+      const result = await recordGoodsReceiptAndQc({
+        poId: body.poId ?? '',
+        farmBlockCode: body.farmBlockCode,
+        grossWeightKg: Number(body.grossWeightKg),
+        tareWeightKg:
+          body.tareWeightKg !== undefined ? Number(body.tareWeightKg) : 0,
+        pulpTempC: Number(body.pulpTempC),
+        brixPercent:
+          body.brixPercent !== undefined && body.brixPercent !== null
+            ? Number(body.brixPercent)
+            : null,
+        defectPercent: Number(body.defectPercent),
+        maxAllowedDefectPercent:
+          body.maxAllowedDefectPercent !== undefined
+            ? Number(body.maxAllowedDefectPercent)
+            : undefined,
+        mrlLabRef: body.mrlLabRef,
+        mrlStatus: body.mrlStatus,
+        inspectorName: body.inspectorName,
+        notes: body.notes,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'QC_RECEIPT_ERROR',
+        message: errObj.message || 'Unable to log inbound receipt and QC.',
+      });
+    }
+  });
+
+  app.patch('/api/supply-chain/qc-receipts/:id', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        mrlStatus?: MrlLabStatus;
+        mrlLabRef?: string;
+        defectPercent?: number;
+        decision?: 'released' | 'quarantined_mrl_hold' | 'rejected_return';
+        inspectorName?: string;
+        notes?: string;
+      };
+      const snapshot = await updateQcInspectionLabAndDecision(
+        req.params.id,
+        body
+      );
+      res.json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'QC_DECISION_ERROR',
+        message: errObj.message || 'Unable to update QC inspection record.',
+      });
+    }
+  });
+
+  app.post('/api/supply-chain/advisory', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        moduleId?: 'farms_suppliers' | 'procurement_sourcing' | 'receiving_qc';
+        dataScope?: DataClassificationMode;
+      };
+      const moduleId =
+        body.moduleId === 'procurement_sourcing' ||
+        body.moduleId === 'receiving_qc'
+          ? body.moduleId
+          : 'farms_suppliers';
+      const advisory = await generateSupplyChainAdvisory(
+        moduleId,
+        body.dataScope === 'real_data' ? 'real_data' : 'test_data'
+      );
+      res.json(advisory);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 502).json({
+        error: errObj.code ?? 'SUPPLY_CHAIN_ADVISORY_ERROR',
+        message:
+          errObj.message ||
+          'Unable to generate supply chain advisory right now.',
       });
     }
   });

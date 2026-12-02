@@ -192,8 +192,13 @@ export function OfferedItemAndPricingPanel({
         `${copy.exchangeRateLabel} (${draftPricing.costCurrency} -> ${draftPricing.quoteCurrency})`
       );
     }
+    const term = inquiry.incoterm.trim().toUpperCase();
     for (const comp of componentLabels) {
-      if (draftPricing.coveredComponents.includes(comp.key)) {
+      const mandatoryForTerm =
+        ((term === 'CIF' || term === 'CIP') &&
+          (comp.key === 'freightFixed' || comp.key === 'insuranceFixed')) ||
+        ((term === 'CFR' || term === 'CPT') && comp.key === 'freightFixed');
+      if (draftPricing.coveredComponents.includes(comp.key) || mandatoryForTerm) {
         const val = draftPricing[comp.key];
         if (val === null || val < 0) {
           list.push(comp.label);

@@ -42,16 +42,20 @@ function isPlaceholderSecret(val: string): boolean {
 
 export function readServerSecretsReadiness(): ServerSecretsReadiness {
   const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const apiServerEnabled = process.env.API_SERVER_ENABLED !== 'false';
   const hermesKey = (
     process.env.API_SERVER_KEY ||
     process.env.HERMES_API_KEY ||
     ''
   ).trim();
-  const hermesEnvUrl = (
-    process.env.HERMES_BASE_URL ||
-    process.env.HERMES_API_URL ||
-    ''
-  ).trim();
+  const hermesEnvUrl = apiServerEnabled
+    ? (
+        process.env.HERMES_BASE_URL ||
+        process.env.API_SERVER_URL ||
+        process.env.HERMES_API_URL ||
+        ''
+      ).trim()
+    : '';
   const customLlmKey = (
     process.env.LIVE_LLM_API_KEY ||
     process.env.OPENAI_API_KEY ||
@@ -215,9 +219,15 @@ export async function getSystemRuntimeSettingsPayload(): Promise<SystemRuntimeSe
       : DEFAULT_SETTINGS.requestTimeoutMs;
 
   const databaseTarget: LiveDatabaseTarget =
-    mode === 'live' && persisted?.databaseTarget === 'postgres_external'
+    mode === 'live' &&
+    (persisted?.databaseTarget === 'postgres_external' ||
+      (!persisted?.databaseTarget && secretsReadiness.hasDatabaseUrl))
       ? 'postgres_external'
       : 'local_json';
+
+  const hermesModel =
+    (process.env.API_SERVER_MODEL || process.env.HERMES_MODEL || 'hermes-agent').trim() ||
+    'hermes-agent';
 
   const settings: SystemRuntimeSettings = {
     mode,
@@ -245,7 +255,7 @@ export async function getSystemRuntimeSettingsPayload(): Promise<SystemRuntimeSe
       : activeAiEngine === 'hermes'
         ? settings.hermesRuntimeMode === 'stub'
           ? 'Live · Hermes (Test Stub)'
-          : 'Live · Hermes Agent'
+          : `Live · Hermes Agent (${hermesModel})`
         : activeAiEngine === 'custom_llm'
           ? `Live · Custom LLM (${settings.customLlmModel || 'configured'})`
           : 'Live · Server Gemini AI';
@@ -254,9 +264,9 @@ export async function getSystemRuntimeSettingsPayload(): Promise<SystemRuntimeSe
     mode === 'demo' ? 'local_json' : settings.databaseTarget;
   const activeDatabaseLabel =
     activeDatabaseEngine === 'postgres_external' && secretsReadiness.hasDatabaseUrl
-      ? 'External PostgreSQL (Env Configured)'
+      ? 'External Database (Env Configured)'
       : activeDatabaseEngine === 'postgres_external'
-        ? 'External PostgreSQL (Local JSON active until DATABASE_URL set)'
+        ? 'External Database (Local JSON active until DATABASE_URL set)'
         : 'Built-in Local JSON Database (.data/)';
 
   return {

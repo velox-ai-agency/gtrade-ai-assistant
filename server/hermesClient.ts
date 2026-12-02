@@ -27,6 +27,7 @@ interface EffectiveRuntimeConfig {
   databaseLabel: string;
   hermesBaseUrl: string;
   hermesApiKey: string;
+  hermesModel: string;
   hermesModeHint: 'live' | 'stub';
   customLlmBaseUrl: string;
   customLlmApiKey: string;
@@ -68,12 +69,14 @@ async function getEffectiveRuntimeConfig(): Promise<EffectiveRuntimeConfig> {
   const payload = await getSystemRuntimeSettingsPayload();
   const { settings, effective } = payload;
 
-  const hermesBaseUrl = (
-    settings.hermesBaseUrl ||
-    process.env.HERMES_BASE_URL ||
-    process.env.HERMES_API_URL ||
-    ''
-  )
+  const apiServerEnabled = process.env.API_SERVER_ENABLED !== 'false';
+  const envHermesUrl = apiServerEnabled
+    ? process.env.HERMES_BASE_URL ||
+      process.env.API_SERVER_URL ||
+      process.env.HERMES_API_URL ||
+      ''
+    : '';
+  const hermesBaseUrl = (settings.hermesBaseUrl || envHermesUrl)
     .trim()
     .replace(/\/+$/, '');
   const hermesApiKey = (
@@ -81,6 +84,9 @@ async function getEffectiveRuntimeConfig(): Promise<EffectiveRuntimeConfig> {
     process.env.HERMES_API_KEY ||
     ''
   ).trim();
+  const hermesModel =
+    (process.env.API_SERVER_MODEL || process.env.HERMES_MODEL || 'hermes-agent').trim() ||
+    'hermes-agent';
   const hermesModeHint: 'live' | 'stub' =
     settings.hermesRuntimeMode === 'stub' ||
     process.env.HERMES_RUNTIME_MODE === 'stub'
@@ -120,7 +126,7 @@ async function getEffectiveRuntimeConfig(): Promise<EffectiveRuntimeConfig> {
     fingerprint = configured
       ? crypto
           .createHash('sha256')
-          .update(`${hermesBaseUrl}|${hermesModeHint}`)
+          .update(`${hermesBaseUrl}|${hermesModel}|${hermesModeHint}`)
           .digest('hex')
           .slice(0, 16)
       : 'unconfigured';
@@ -133,6 +139,7 @@ async function getEffectiveRuntimeConfig(): Promise<EffectiveRuntimeConfig> {
     databaseLabel: effective.activeDatabaseLabel,
     hermesBaseUrl,
     hermesApiKey,
+    hermesModel,
     hermesModeHint,
     customLlmBaseUrl,
     customLlmApiKey,
@@ -1505,6 +1512,7 @@ export async function callHermesBackend(
 
   const body = useRuns
     ? {
+        model: cfg.hermesModel,
         session_id: options.sessionId,
         operation_id: operationId,
         messages: [
@@ -1516,6 +1524,7 @@ export async function callHermesBackend(
           : {}),
       }
     : {
+        model: cfg.hermesModel,
         session_id: options.sessionId,
         messages: [
           { role: 'system', content: options.systemPrompt },
