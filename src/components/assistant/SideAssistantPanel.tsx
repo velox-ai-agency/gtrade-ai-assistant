@@ -38,6 +38,8 @@ import {
   CompanyProfilesStoreSnapshot,
 } from '../../types/companyOnboarding';
 import { Locale } from '../../types/domain';
+import { Product } from '../../types/productCatalog';
+import { TaskAssignmentRecord } from '../../types/workflow';
 import {
   AssistantConversationMessage,
   AssistantProposal,
@@ -57,6 +59,9 @@ export interface ProposalAppliedCallbackPayload {
   proposal: AssistantProposal;
   updatedInquiry?: BuyerInquiryRecord;
   updatedProfileSnapshot?: CompanyProfilesStoreSnapshot;
+  createdProduct?: Product;
+  createdInquiry?: BuyerInquiryRecord;
+  createdTask?: TaskAssignmentRecord;
 }
 
 interface PendingOperationFailure {

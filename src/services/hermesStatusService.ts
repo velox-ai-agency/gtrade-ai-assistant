@@ -16,6 +16,8 @@ import {
   BuyerInquiryRecord,
   CompanyProfilesStoreSnapshot,
 } from '../types/companyOnboarding';
+import { Product } from '../types/productCatalog';
+import { TaskAssignmentRecord } from '../types/workflow';
 
 export class HermesActionError extends Error {
   code?: string;
@@ -289,6 +291,9 @@ export async function applyAssistantProposalRequest(input: {
   proposal: AssistantProposal;
   updatedInquiry?: BuyerInquiryRecord;
   updatedProfileSnapshot?: CompanyProfilesStoreSnapshot;
+  createdProduct?: Product;
+  createdInquiry?: BuyerInquiryRecord;
+  createdTask?: TaskAssignmentRecord;
   createdNewVersion?: boolean;
   newVersionNumber?: number;
 }> {
@@ -312,6 +317,9 @@ export async function applyAssistantProposalRequest(input: {
     proposal: AssistantProposal;
     updatedInquiry?: BuyerInquiryRecord;
     updatedProfileSnapshot?: CompanyProfilesStoreSnapshot;
+    createdProduct?: Product;
+    createdInquiry?: BuyerInquiryRecord;
+    createdTask?: TaskAssignmentRecord;
     createdNewVersion?: boolean;
     newVersionNumber?: number;
   };

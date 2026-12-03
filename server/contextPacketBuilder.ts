@@ -6,6 +6,7 @@ import {
 } from '../src/types/hermes';
 import { readCompanyProfilesStore } from './companyProfilesStore';
 import { readInquiriesStore } from './inquiriesStore';
+import { listAllCatalogSummary } from './productCatalogExtrasStore';
 
 const FORBIDDEN_SECRET_KEYS = new Set([
   'apikey',
@@ -190,7 +191,14 @@ export async function buildScopedContextPacket(
   const taskType: ScopedTaskType = input.taskType;
   const sessionId = `${taskType}:${recordType}:${recordId}`;
 
-  const profilesStore = await readCompanyProfilesStore();
+  const [profilesStore, catalogSummary] = await Promise.all([
+    readCompanyProfilesStore(),
+    listAllCatalogSummary(),
+  ]);
+  const workspaceCatalogSummary = {
+    ...catalogSummary,
+    supportedCrossAppActions: ['create_product', 'create_inquiry', 'create_task'],
+  };
   const isQuoteOrInquiryTask =
     taskType === 'inquiry_extract' ||
     taskType === 'inquiry_assist' ||
@@ -299,6 +307,7 @@ export async function buildScopedContextPacket(
         recordId: matchedInquiry ? matchedInquiry.id : recordId,
         data: openRecordData,
       },
+      workspaceCatalogSummary,
       ...(input.userMessage ? { userMessage: input.userMessage } : {}),
     };
 
@@ -323,6 +332,7 @@ export async function buildScopedContextPacket(
           isConfirmed: false,
         },
         openRecord: null,
+        workspaceCatalogSummary,
         ...(input.userMessage ? { userMessage: input.userMessage } : {}),
       };
     }
@@ -385,6 +395,7 @@ export async function buildScopedContextPacket(
         recordId: targetProfile.id,
         data: buildProfileRecordData(targetProfile),
       },
+      workspaceCatalogSummary,
       ...(input.userMessage ? { userMessage: input.userMessage } : {}),
     };
   }
@@ -414,6 +425,7 @@ export async function buildScopedContextPacket(
           data: sanitizedDraft,
         }
       : null,
+    workspaceCatalogSummary,
     ...(input.userMessage ? { userMessage: input.userMessage } : {}),
   };
 }

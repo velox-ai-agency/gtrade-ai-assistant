@@ -54,6 +54,11 @@ export interface ScopedContextPacket {
     recordId: string;
     data: Record<string, unknown>;
   } | null;
+  workspaceCatalogSummary?: {
+    categories: Array<{ id: string; name: string; nameAr: string }>;
+    existingProductNames: string[];
+    supportedCrossAppActions: string[];
+  };
   userMessage?: string;
 }
 
@@ -65,13 +70,21 @@ export type ProposalRejectionKind =
   | 'forbidden_action'
   | 'non_editable_state';
 
+export type AssistantProposalKind =
+  | 'field_edit'
+  | 'create_product'
+  | 'create_inquiry'
+  | 'create_task';
+
 export interface AssistantProposal {
   id: string;
   recordType: ScopedRecordType;
   recordId: string;
+  proposalKind?: AssistantProposalKind;
   field: string;
   fieldLabel: string;
   action?: string;
+  actionPayload?: Record<string, unknown>;
   currentValue: string | number | null;
   proposedValue: string | number | null;
   reason: string;

@@ -54,6 +54,7 @@ import {
   confirmPartialProposal,
   dismissStoredProposal,
 } from './server/proposalValidator';
+import { readCustomProducts } from './server/productCatalogExtrasStore';
 import {
   getOperationById,
   listOperationsForRecord,
@@ -151,6 +152,46 @@ import {
   SupplierPaymentTerm,
   SupplierStatus,
 } from './src/types/supplyChain';
+import {
+  advanceOrCompleteProductionBatch,
+  advanceShipmentMilestone,
+  createExportDocumentPacket,
+  createProductionBatch,
+  createShipmentBooking,
+  generatePhase05Advisory,
+  getPhase05Snapshot,
+  recordColdRoomTelemetry,
+  reserveInventoryLotForOrder,
+  updateOrApproveDocumentPacket,
+} from './server/phase05OperationsStore';
+import {
+  ExportDocumentPacket,
+  FreightMode,
+  PackingLineStage,
+  PhytoDocStatus,
+  ShipmentMilestoneStatus,
+} from './src/types/phase05';
+import {
+  createFinanceLedgerItem,
+  createOrSyncTraceabilityChain,
+  generatePhase06Advisory,
+  getPhase06Snapshot,
+  postBalancedJournalEntry,
+  recordFinanceSettlement,
+  runRecallSimulation,
+  upsertShipmentCostSheet,
+} from './server/phase06OperationsStore';
+import { FinanceLedgerItem, JournalEntryLine } from './src/types/phase06';
+import {
+  generatePhase08Advisory,
+  getPhase08Snapshot,
+  inviteErpUser,
+  recordComplianceAttestation,
+  updateErpUser,
+  updateRoleDefinition,
+  verifyGovernanceAuditChain,
+} from './server/phase08GovernanceStore';
+import { AiExecutionCeiling, ErpUserStatus } from './src/types/phase08';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -621,7 +662,8 @@ export function createApp() {
       const recordType: ScopedRecordType =
         body.recordType === 'company_profile' ||
         body.recordType === 'buyer_inquiry' ||
-        body.recordType === 'quotation'
+        body.recordType === 'quotation' ||
+        body.recordType === 'workspace'
           ? body.recordType
           : 'buyer_inquiry';
       const recordId =
@@ -661,7 +703,8 @@ export function createApp() {
       const recordType: ScopedRecordType =
         body.recordType === 'company_profile' ||
         body.recordType === 'buyer_inquiry' ||
-        body.recordType === 'quotation'
+        body.recordType === 'quotation' ||
+        body.recordType === 'workspace'
           ? body.recordType
           : 'buyer_inquiry';
       const recordId =
@@ -701,7 +744,8 @@ export function createApp() {
       const recordType: ScopedRecordType =
         body.recordType === 'company_profile' ||
         body.recordType === 'buyer_inquiry' ||
-        body.recordType === 'quotation'
+        body.recordType === 'quotation' ||
+        body.recordType === 'workspace'
           ? body.recordType
           : 'buyer_inquiry';
       const recordId =
@@ -1134,6 +1178,22 @@ export function createApp() {
       res.status(500).json({
         error: 'STORAGE_WRITE_ERROR',
         message: err instanceof Error ? err.message : 'Unable to delete inquiry.',
+      });
+    }
+  });
+
+  // Custom Product Master Catalog items persisted from AI Assistant proposals
+  app.get('/api/products/custom', async (_req: Request, res: Response) => {
+    try {
+      const products = await readCustomProducts();
+      res.json({ products });
+    } catch (err) {
+      res.status(500).json({
+        error: 'STORAGE_READ_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to read custom catalog products.',
       });
     }
   });
@@ -2381,6 +2441,695 @@ export function createApp() {
         message:
           errObj.message ||
           'Unable to generate supply chain advisory right now.',
+      });
+    }
+  });
+
+  // Phase 05: Packing-House Production, Cold-Chain Inventory, Export Docs & Shipping Logistics
+  app.get('/api/phase05/snapshot', async (_req: Request, res: Response) => {
+    try {
+      const snapshot = await getPhase05Snapshot();
+      res.json(snapshot);
+    } catch (err) {
+      res.status(500).json({
+        error: 'PHASE05_LOAD_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to load Phase 05 operations snapshot.',
+      });
+    }
+  });
+
+  app.post('/api/phase05/packing-batches', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        sourceLotCode?: string;
+        facilityName?: string;
+        lineName?: string;
+        grade?: string;
+        cartonSpec?: string;
+        rawInputKg?: number;
+        targetColdRoomId?: string;
+        supervisorName?: string;
+        notes?: string;
+      };
+      const result = await createProductionBatch({
+        sourceLotCode: body.sourceLotCode ?? '',
+        facilityName: body.facilityName,
+        lineName: body.lineName,
+        grade: body.grade,
+        cartonSpec: body.cartonSpec ?? '',
+        rawInputKg: Number(body.rawInputKg),
+        targetColdRoomId: body.targetColdRoomId,
+        supervisorName: body.supervisorName,
+        notes: body.notes,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'BATCH_CREATE_ERROR',
+        message: errObj.message || 'Unable to create production batch.',
+      });
+    }
+  });
+
+  app.patch('/api/phase05/packing-batches/:id', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        stage?: PackingLineStage;
+        packedOutputKg?: number;
+        cullsWasteKg?: number;
+        cartonCount?: number;
+        palletCount?: number;
+        transferToColdRoom?: boolean;
+      };
+      const snapshot = await advanceOrCompleteProductionBatch(req.params.id, {
+        stage: body.stage,
+        packedOutputKg:
+          body.packedOutputKg !== undefined ? Number(body.packedOutputKg) : undefined,
+        cullsWasteKg:
+          body.cullsWasteKg !== undefined ? Number(body.cullsWasteKg) : undefined,
+        cartonCount:
+          body.cartonCount !== undefined ? Number(body.cartonCount) : undefined,
+        palletCount:
+          body.palletCount !== undefined ? Number(body.palletCount) : undefined,
+        transferToColdRoom: body.transferToColdRoom,
+      });
+      res.json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'BATCH_UPDATE_ERROR',
+        message: errObj.message || 'Unable to update production batch.',
+      });
+    }
+  });
+
+  app.post('/api/phase05/cold-rooms/:id/telemetry', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        currentTempC?: number;
+        relativeHumidityPct?: number;
+      };
+      const snapshot = await recordColdRoomTelemetry(req.params.id, {
+        currentTempC: Number(body.currentTempC),
+        relativeHumidityPct:
+          body.relativeHumidityPct !== undefined
+            ? Number(body.relativeHumidityPct)
+            : undefined,
+      });
+      res.json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'TELEMETRY_ERROR',
+        message: errObj.message || 'Unable to record cold-room telemetry.',
+      });
+    }
+  });
+
+  app.post('/api/phase05/inventory/:id/reserve', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        quantityKg?: number;
+        orderCode?: string;
+        actorName?: string;
+      };
+      const snapshot = await reserveInventoryLotForOrder(req.params.id, {
+        quantityKg: Number(body.quantityKg),
+        orderCode: body.orderCode ?? '',
+        actorName: body.actorName,
+      });
+      res.json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'INVENTORY_RESERVE_ERROR',
+        message: errObj.message || 'Unable to reserve inventory lot.',
+      });
+    }
+  });
+
+  app.post('/api/phase05/document-packets', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        linkedOrderCode?: string;
+        buyerName?: string;
+        buyerCountry?: string;
+        destinationPort?: string;
+        incoterm?: string;
+        paymentTerm?: string;
+        invoiceTotalUsd?: number;
+        lcClauseCheckNote?: string;
+      };
+      const result = await createExportDocumentPacket({
+        linkedOrderCode: body.linkedOrderCode ?? '',
+        buyerName: body.buyerName ?? '',
+        buyerCountry: body.buyerCountry ?? '',
+        destinationPort: body.destinationPort ?? '',
+        incoterm: body.incoterm,
+        paymentTerm: body.paymentTerm,
+        invoiceTotalUsd: Number(body.invoiceTotalUsd ?? 0),
+        lcClauseCheckNote: body.lcClauseCheckNote,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'DOC_PACKET_CREATE_ERROR',
+        message: errObj.message || 'Unable to create export document packet.',
+      });
+    }
+  });
+
+  app.patch('/api/phase05/document-packets/:id', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        commercialInvoiceReady?: boolean;
+        packingListReady?: boolean;
+        phytoStatus?: PhytoDocStatus;
+        originEur1Status?: ExportDocumentPacket['originEur1Status'];
+        lcClauseCheckNote?: string;
+        approveFinal?: boolean;
+        actorName?: string;
+      };
+      const snapshot = await updateOrApproveDocumentPacket(req.params.id, body);
+      res.json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'DOC_PACKET_UPDATE_ERROR',
+        message: errObj.message || 'Unable to update export document packet.',
+      });
+    }
+  });
+
+  app.post('/api/phase05/shipments', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        bookingRef?: string;
+        freightMode?: FreightMode;
+        carrierName?: string;
+        vesselOrFlight?: string;
+        containerOrAwbNumber?: string;
+        originPort?: string;
+        destinationPort?: string;
+        destinationCountry?: string;
+        buyerName?: string;
+        linkedOrderCode?: string;
+        linkedPacketId?: string | null;
+        totalNetWeightKg?: number;
+        reeferTempSetpointC?: number;
+        ventilationCbmPerHr?: number;
+        etdDate?: string;
+        etaDate?: string;
+        notes?: string;
+      };
+      const result = await createShipmentBooking({
+        bookingRef: body.bookingRef ?? '',
+        freightMode: body.freightMode,
+        carrierName: body.carrierName ?? '',
+        vesselOrFlight: body.vesselOrFlight ?? '',
+        containerOrAwbNumber: body.containerOrAwbNumber,
+        originPort: body.originPort ?? '',
+        destinationPort: body.destinationPort ?? '',
+        destinationCountry: body.destinationCountry ?? '',
+        buyerName: body.buyerName ?? '',
+        linkedOrderCode: body.linkedOrderCode ?? '',
+        linkedPacketId: body.linkedPacketId,
+        totalNetWeightKg: Number(body.totalNetWeightKg),
+        reeferTempSetpointC: Number(body.reeferTempSetpointC),
+        ventilationCbmPerHr:
+          body.ventilationCbmPerHr !== undefined
+            ? Number(body.ventilationCbmPerHr)
+            : undefined,
+        etdDate: body.etdDate,
+        etaDate: body.etaDate,
+        notes: body.notes,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'SHIPMENT_CREATE_ERROR',
+        message: errObj.message || 'Unable to create shipment booking.',
+      });
+    }
+  });
+
+  app.patch('/api/phase05/shipments/:id/milestone', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        milestoneStatus?: ShipmentMilestoneStatus;
+      };
+      const snapshot = await advanceShipmentMilestone(
+        req.params.id,
+        body.milestoneStatus as ShipmentMilestoneStatus
+      );
+      res.json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'SHIPMENT_MILESTONE_ERROR',
+        message: errObj.message || 'Unable to advance shipment milestone.',
+      });
+    }
+  });
+
+  app.post('/api/phase05/advisory', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        moduleId?:
+          | 'packing_house_production'
+          | 'inventory_warehousing'
+          | 'export_documentation'
+          | 'shipping_logistics';
+        dataScope?: DataClassificationMode;
+      };
+      const moduleId =
+        body.moduleId === 'inventory_warehousing' ||
+        body.moduleId === 'export_documentation' ||
+        body.moduleId === 'shipping_logistics'
+          ? body.moduleId
+          : 'packing_house_production';
+      const advisory = await generatePhase05Advisory(
+        moduleId,
+        body.dataScope === 'real_data' ? 'real_data' : 'test_data'
+      );
+      res.json(advisory);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 502).json({
+        error: errObj.code ?? 'PHASE05_ADVISORY_ERROR',
+        message:
+          errObj.message ||
+          'Unable to generate Phase 05 operations advisory right now.',
+      });
+    }
+  });
+
+  // Phase 06: Compliance & Traceability, Finance & Accounting, Costing & Profitability, Reports & Analytics
+  app.get('/api/phase06/snapshot', async (_req: Request, res: Response) => {
+    try {
+      const snapshot = await getPhase06Snapshot();
+      res.json(snapshot);
+    } catch (err) {
+      res.status(500).json({
+        error: 'PHASE06_LOAD_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to load Phase 06 workspace snapshot.',
+      });
+    }
+  });
+
+  app.post('/api/phase06/traceability', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        farmBlockCode?: string;
+        qcLotCode?: string;
+        batchCode?: string | null;
+        inventoryCode?: string | null;
+        packetCode?: string | null;
+        shipmentCode?: string | null;
+        containerOrAwb?: string | null;
+        buyerName?: string;
+        destinationCountry?: string;
+        notes?: string;
+      };
+      const result = await createOrSyncTraceabilityChain({
+        farmBlockCode: body.farmBlockCode ?? '',
+        qcLotCode: body.qcLotCode ?? '',
+        batchCode: body.batchCode,
+        inventoryCode: body.inventoryCode,
+        packetCode: body.packetCode,
+        shipmentCode: body.shipmentCode,
+        containerOrAwb: body.containerOrAwb,
+        buyerName: body.buyerName ?? '',
+        destinationCountry: body.destinationCountry ?? '',
+        notes: body.notes,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'TRACE_CREATE_ERROR',
+        message: errObj.message || 'Unable to record traceability chain.',
+      });
+    }
+  });
+
+  app.post('/api/phase06/recall-simulations', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        direction?: 'backward_from_container' | 'forward_from_block';
+        triggerQuery?: string;
+        executedBy?: string;
+      };
+      const result = await runRecallSimulation({
+        direction:
+          body.direction === 'forward_from_block'
+            ? 'forward_from_block'
+            : 'backward_from_container',
+        triggerQuery: body.triggerQuery ?? '',
+        executedBy: body.executedBy,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'RECALL_SIM_ERROR',
+        message: errObj.message || 'Unable to run recall simulation.',
+      });
+    }
+  });
+
+  app.post('/api/phase06/finance/entries', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        direction?: 'receivable_ar' | 'payable_ap';
+        counterpartyName?: string;
+        referenceCode?: string;
+        linkedShipmentCode?: string | null;
+        currency?: 'USD' | 'EUR' | 'GBP' | 'EGP';
+        originalAmount?: number;
+        fxRateToUsd?: number;
+        dueDate?: string;
+        paymentInstrument?: FinanceLedgerItem['paymentInstrument'];
+        notes?: string;
+      };
+      const result = await createFinanceLedgerItem({
+        direction:
+          body.direction === 'payable_ap' ? 'payable_ap' : 'receivable_ar',
+        counterpartyName: body.counterpartyName ?? '',
+        referenceCode: body.referenceCode ?? '',
+        linkedShipmentCode: body.linkedShipmentCode,
+        currency: body.currency,
+        originalAmount: Number(body.originalAmount),
+        fxRateToUsd:
+          body.fxRateToUsd !== undefined ? Number(body.fxRateToUsd) : undefined,
+        dueDate: body.dueDate,
+        paymentInstrument: body.paymentInstrument,
+        notes: body.notes,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'FINANCE_CREATE_ERROR',
+        message: errObj.message || 'Unable to create ledger entry.',
+      });
+    }
+  });
+
+  app.post('/api/phase06/finance/entries/:id/settle', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        settlementUsd?: number;
+        actorName?: string;
+        memo?: string;
+      };
+      const snapshot = await recordFinanceSettlement(req.params.id, {
+        settlementUsd: Number(body.settlementUsd),
+        actorName: body.actorName,
+        memo: body.memo,
+      });
+      res.json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'FINANCE_SETTLEMENT_ERROR',
+        message: errObj.message || 'Unable to post financial settlement.',
+      });
+    }
+  });
+
+  app.post('/api/phase06/finance/journals', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        referenceCode?: string;
+        memo?: string;
+        lines?: JournalEntryLine[];
+        postedBy?: string;
+      };
+      const result = await postBalancedJournalEntry({
+        referenceCode: body.referenceCode ?? '',
+        memo: body.memo ?? '',
+        lines: Array.isArray(body.lines) ? body.lines : [],
+        postedBy: body.postedBy,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'JOURNAL_POST_ERROR',
+        message: errObj.message || 'Unable to post journal entry.',
+      });
+    }
+  });
+
+  app.post('/api/phase06/cost-sheets', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        id?: string;
+        shipmentCode?: string;
+        linkedOrderCode?: string;
+        buyerName?: string;
+        destinationPort?: string;
+        productName?: string;
+        netWeightKg?: number;
+        quotedMarginPct?: number;
+        revenueUsd?: number;
+        rawProcurementCostUsd?: number;
+        packingLaborOverheadUsd?: number;
+        packagingMaterialsUsd?: number;
+        coldStorageLocalTransportUsd?: number;
+        freightInsuranceFeesUsd?: number;
+        notes?: string;
+      };
+      const result = await upsertShipmentCostSheet({
+        id: body.id,
+        shipmentCode: body.shipmentCode ?? '',
+        linkedOrderCode: body.linkedOrderCode ?? '',
+        buyerName: body.buyerName ?? '',
+        destinationPort: body.destinationPort ?? '',
+        productName: body.productName ?? '',
+        netWeightKg: Number(body.netWeightKg),
+        quotedMarginPct: Number(body.quotedMarginPct ?? 15),
+        revenueUsd: Number(body.revenueUsd),
+        rawProcurementCostUsd: Number(body.rawProcurementCostUsd),
+        packingLaborOverheadUsd: Number(body.packingLaborOverheadUsd),
+        packagingMaterialsUsd: Number(body.packagingMaterialsUsd),
+        coldStorageLocalTransportUsd: Number(body.coldStorageLocalTransportUsd),
+        freightInsuranceFeesUsd: Number(body.freightInsuranceFeesUsd),
+        notes: body.notes,
+      });
+      res.status(body.id ? 200 : 201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'COST_SHEET_ERROR',
+        message: errObj.message || 'Unable to save landed cost sheet.',
+      });
+    }
+  });
+
+  app.post('/api/phase06/advisory', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        moduleId?:
+          | 'compliance_traceability'
+          | 'finance_accounting'
+          | 'costing_profitability'
+          | 'reports_analytics';
+        dataScope?: DataClassificationMode;
+      };
+      const moduleId =
+        body.moduleId === 'finance_accounting' ||
+        body.moduleId === 'costing_profitability' ||
+        body.moduleId === 'reports_analytics'
+          ? body.moduleId
+          : 'compliance_traceability';
+      const advisory = await generatePhase06Advisory(
+        moduleId,
+        body.dataScope === 'real_data' ? 'real_data' : 'test_data'
+      );
+      res.json(advisory);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 502).json({
+        error: errObj.code ?? 'PHASE06_ADVISORY_ERROR',
+        message:
+          errObj.message || 'Unable to generate Phase 06 advisory right now.',
+      });
+    }
+  });
+
+  // Phase 08: Users & Permissions (RBAC) + Cryptographic Audit Logs
+  app.get('/api/phase08/snapshot', async (_req: Request, res: Response) => {
+    try {
+      const snapshot = await getPhase08Snapshot();
+      res.json(snapshot);
+    } catch (err) {
+      res.status(500).json({
+        error: 'PHASE08_LOAD_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to load Phase 08 governance snapshot.',
+      });
+    }
+  });
+
+  app.post('/api/phase08/users', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        fullName?: string;
+        email?: string;
+        title?: string;
+        department?: string;
+        roleId?: string;
+        assignedBranches?: string[];
+        aiExecutionCeiling?: AiExecutionCeiling;
+        mfaEnabled?: boolean;
+        actorName?: string;
+      };
+      const result = await inviteErpUser({
+        fullName: body.fullName ?? '',
+        email: body.email ?? '',
+        title: body.title ?? '',
+        department: body.department ?? '',
+        roleId: body.roleId ?? '',
+        assignedBranches: Array.isArray(body.assignedBranches)
+          ? body.assignedBranches
+          : [],
+        aiExecutionCeiling: body.aiExecutionCeiling ?? 'draft_proposals',
+        mfaEnabled: Boolean(body.mfaEnabled),
+        actorName: body.actorName,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'USER_INVITE_ERROR',
+        message: errObj.message || 'Unable to invite ERP user.',
+      });
+    }
+  });
+
+  app.patch('/api/phase08/users/:id', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        roleId?: string;
+        status?: ErpUserStatus;
+        assignedBranches?: string[];
+        aiExecutionCeiling?: AiExecutionCeiling;
+        mfaEnabled?: boolean;
+        actorName?: string;
+      };
+      const result = await updateErpUser(req.params.id, {
+        roleId: body.roleId,
+        status: body.status,
+        assignedBranches: body.assignedBranches,
+        aiExecutionCeiling: body.aiExecutionCeiling,
+        mfaEnabled: body.mfaEnabled,
+        actorName: body.actorName,
+      });
+      res.json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'USER_UPDATE_ERROR',
+        message: errObj.message || 'Unable to update ERP user.',
+      });
+    }
+  });
+
+  app.put('/api/phase08/roles/:id', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        permissions?: string[];
+        approvalLimitUsd?: number | null;
+        actorName?: string;
+      };
+      const result = await updateRoleDefinition(req.params.id, {
+        permissions: body.permissions,
+        approvalLimitUsd:
+          body.approvalLimitUsd === undefined
+            ? undefined
+            : body.approvalLimitUsd === null
+              ? null
+              : Number(body.approvalLimitUsd),
+        actorName: body.actorName,
+      });
+      res.json(result);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'ROLE_UPDATE_ERROR',
+        message: errObj.message || 'Unable to update role policy.',
+      });
+    }
+  });
+
+  app.post('/api/phase08/audit/verify', async (_req: Request, res: Response) => {
+    try {
+      const result = await verifyGovernanceAuditChain();
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({
+        error: 'AUDIT_VERIFY_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to verify cryptographic audit chain.',
+      });
+    }
+  });
+
+  app.post('/api/phase08/audit/attest', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        actorName?: string;
+        summary?: string;
+      };
+      const snapshot = await recordComplianceAttestation({
+        actorName: body.actorName ?? '',
+        summary: body.summary ?? '',
+        moduleId: 'audit_logs',
+      });
+      res.status(201).json(snapshot);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'AUDIT_ATTEST_ERROR',
+        message: errObj.message || 'Unable to post audit attestation.',
+      });
+    }
+  });
+
+  app.post('/api/phase08/advisory', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        moduleId?: 'users_permissions' | 'audit_logs';
+        dataScope?: DataClassificationMode;
+      };
+      const moduleId =
+        body.moduleId === 'audit_logs' ? 'audit_logs' : 'users_permissions';
+      const advisory = await generatePhase08Advisory(
+        moduleId,
+        body.dataScope === 'real_data' ? 'real_data' : 'test_data'
+      );
+      res.json(advisory);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 502).json({
+        error: errObj.code ?? 'PHASE08_ADVISORY_ERROR',
+        message:
+          errObj.message || 'Unable to generate Phase 08 governance advisory.',
       });
     }
   });

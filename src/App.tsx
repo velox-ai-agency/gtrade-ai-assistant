@@ -54,6 +54,16 @@ import { SystemConfigurationPage } from './components/settings/SystemConfigurati
 import { FarmsSuppliersPage } from './components/supply-chain/FarmsSuppliersPage';
 import { ProcurementSourcingPage } from './components/supply-chain/ProcurementSourcingPage';
 import { ReceivingQcPage } from './components/supply-chain/ReceivingQcPage';
+import { PackingHousePage } from './components/phase05/PackingHousePage';
+import { InventoryWarehousingPage } from './components/phase05/InventoryWarehousingPage';
+import { ExportDocumentationPage } from './components/phase05/ExportDocumentationPage';
+import { ShippingLogisticsPage } from './components/phase05/ShippingLogisticsPage';
+import { ComplianceTraceabilityPage } from './components/phase06/ComplianceTraceabilityPage';
+import { FinanceAccountingPage } from './components/phase06/FinanceAccountingPage';
+import { CostingProfitabilityPage } from './components/phase06/CostingProfitabilityPage';
+import { ReportsAnalyticsPage } from './components/phase06/ReportsAnalyticsPage';
+import { UsersPermissionsPage } from './components/phase08/UsersPermissionsPage';
+import { AuditLogsPage } from './components/phase08/AuditLogsPage';
 import { TasksApprovalsPage } from './components/tasks-approvals/TasksApprovalsPage';
 import { getModuleById, MODULE_REGISTRY } from './config/modules';
 import { getTranslations } from './i18n';
@@ -293,6 +303,23 @@ export default function App() {
       .finally(() => {
         if (!cancelled) setInquiriesLoading(false);
       });
+
+    fetch('/api/products/custom')
+      .then((r) => (r.ok ? r.json() : { products: [] }))
+      .then((data: { products?: Product[] }) => {
+        if (!cancelled && Array.isArray(data.products) && data.products.length > 0) {
+          setProductState((prev) => {
+            const existingIds = new Set(prev.products.map((p) => p.id));
+            const fresh = data.products!.filter((p) => !existingIds.has(p.id));
+            if (fresh.length === 0) return prev;
+            return {
+              ...prev,
+              products: [...fresh, ...prev.products],
+            };
+          });
+        }
+      })
+      .catch(() => undefined);
 
     fetchHermesStatus()
       .then((statusPayload) => {
@@ -2004,6 +2031,124 @@ export default function App() {
           />
         );
 
+      case 'packing_house_production':
+        return (
+          <PackingHousePage
+            locale={locale}
+            dataScope={dataScope}
+            onNavigateModule={handleSelectModule}
+            onScopeChange={(scope) =>
+              updateModuleScope('packing_house_production', scope)
+            }
+          />
+        );
+
+      case 'inventory_warehousing':
+        return (
+          <InventoryWarehousingPage
+            locale={locale}
+            dataScope={dataScope}
+            onNavigateModule={handleSelectModule}
+            onScopeChange={(scope) =>
+              updateModuleScope('inventory_warehousing', scope)
+            }
+          />
+        );
+
+      case 'export_documentation':
+        return (
+          <ExportDocumentationPage
+            locale={locale}
+            dataScope={dataScope}
+            onNavigateModule={handleSelectModule}
+            onScopeChange={(scope) =>
+              updateModuleScope('export_documentation', scope)
+            }
+          />
+        );
+
+      case 'shipping_logistics':
+        return (
+          <ShippingLogisticsPage
+            locale={locale}
+            dataScope={dataScope}
+            onNavigateModule={handleSelectModule}
+            onScopeChange={(scope) =>
+              updateModuleScope('shipping_logistics', scope)
+            }
+          />
+        );
+
+      case 'compliance_traceability':
+        return (
+          <ComplianceTraceabilityPage
+            locale={locale}
+            dataScope={dataScope}
+            onNavigateModule={handleSelectModule}
+            onScopeChange={(scope) =>
+              updateModuleScope('compliance_traceability', scope)
+            }
+          />
+        );
+
+      case 'finance_accounting':
+        return (
+          <FinanceAccountingPage
+            locale={locale}
+            dataScope={dataScope}
+            onNavigateModule={handleSelectModule}
+            onScopeChange={(scope) =>
+              updateModuleScope('finance_accounting', scope)
+            }
+          />
+        );
+
+      case 'costing_profitability':
+        return (
+          <CostingProfitabilityPage
+            locale={locale}
+            dataScope={dataScope}
+            onNavigateModule={handleSelectModule}
+            onScopeChange={(scope) =>
+              updateModuleScope('costing_profitability', scope)
+            }
+          />
+        );
+
+      case 'reports_analytics':
+        return (
+          <ReportsAnalyticsPage
+            locale={locale}
+            dataScope={dataScope}
+            onNavigateModule={handleSelectModule}
+            onScopeChange={(scope) =>
+              updateModuleScope('reports_analytics', scope)
+            }
+          />
+        );
+
+      case 'users_permissions':
+        return (
+          <UsersPermissionsPage
+            locale={locale}
+            dataScope={dataScope}
+            onNavigateModule={handleSelectModule}
+            onScopeChange={(scope) =>
+              updateModuleScope('users_permissions', scope)
+            }
+          />
+        );
+
+      case 'audit_logs':
+        return (
+          <AuditLogsPage
+            locale={locale}
+            dataScope={dataScope}
+            onNavigateModule={handleSelectModule}
+            onScopeChange={(scope) => updateModuleScope('audit_logs', scope)}
+          />
+        );
+
       default:
         return (
           <ModulePlaceholderPage
@@ -2089,9 +2234,47 @@ export default function App() {
             prev.map((item) => (item.id === updated.id ? updated : item))
           );
         }
+        if (payload.createdInquiry) {
+          const created = payload.createdInquiry;
+          setBuyerInquiries((prev) =>
+            prev.some((item) => item.id === created.id)
+              ? prev
+              : [created, ...prev]
+          );
+        }
         if (payload.updatedProfileSnapshot) {
           setCompanyProfilesSnapshot(payload.updatedProfileSnapshot);
           writeCachedCompanyProfiles(payload.updatedProfileSnapshot);
+        }
+        if (payload.createdProduct) {
+          const prod = payload.createdProduct;
+          const nowIso = new Date().toISOString();
+          setProductState((prev) => {
+            if (prev.products.some((p) => p.id === prod.id)) {
+              return prev;
+            }
+            return {
+              ...prev,
+              products: [prod, ...prev.products],
+              history: [
+                {
+                  id: `phist-${Date.now()}`,
+                  tenantId: prod.tenantId,
+                  productId: prod.id,
+                  entityType: 'product',
+                  entityId: prod.id,
+                  action: 'PRODUCT_CREATED',
+                  actor: 'AI Assistant Proposal (Confirmed)',
+                  summary: `Created ${prod.internalCode} (${prod.name}) from AI Assistant proposal.`,
+                  timestampIso: nowIso,
+                },
+                ...prev.history,
+              ],
+            };
+          });
+        }
+        if (payload.createdTask) {
+          window.dispatchEvent(new CustomEvent('smart-ai-trader:workflow-updated'));
         }
       }}
       onToggleSidebarCollapse={() => setSidebarCollapsed((v) => !v)}

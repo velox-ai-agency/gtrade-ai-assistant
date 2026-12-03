@@ -151,6 +151,13 @@ export function TasksApprovalsPage({
 
   useEffect(() => {
     loadState();
+    const handleWorkflowUpdated = () => {
+      void loadState();
+    };
+    window.addEventListener('smart-ai-trader:workflow-updated', handleWorkflowUpdated);
+    return () => {
+      window.removeEventListener('smart-ai-trader:workflow-updated', handleWorkflowUpdated);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -5,6 +5,11 @@ import {
   ScopedRecordType,
 } from '../src/types/hermes';
 import {
+  WorkflowDomainCategory,
+  WorkflowPriority,
+} from '../src/types/workflow';
+import { ModuleId } from '../src/types/navigation';
+import {
   findProposalInConversation,
   updateProposalStatusInConversation,
 } from './assistantConversationStore';
@@ -12,8 +17,18 @@ import {
   readCompanyProfilesStore,
   updateCompanyProfileDraft,
 } from './companyProfilesStore';
-import { readInquiriesStore, updateBuyerInquiry } from './inquiriesStore';
+import {
+  createBuyerInquiry,
+  CreateBuyerInquiryInput,
+  readInquiriesStore,
+  updateBuyerInquiry,
+} from './inquiriesStore';
 import { createNewQuotationVersion } from './pricingQuotationEngine';
+import {
+  createCustomProduct,
+  listAllCatalogSummary,
+} from './productCatalogExtrasStore';
+import { createTaskAssignment } from './workflowEngineStore';
 
 const FORBIDDEN_FIELD_TOKENS = new Set([
   'price',
@@ -56,6 +71,8 @@ interface RawProposalCandidate {
   proposed_value?: unknown;
   value?: unknown;
   reason?: unknown;
+  payload?: unknown;
+  actionPayload?: unknown;
 }
 
 const INQUIRY_FIELD_MAP: Record<
@@ -109,7 +126,10 @@ const DRAFT_PROFILE_FIELD_MAP: Record<
 function stripCodeFences(raw: string): string {
   const trimmed = raw.trim();
   const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return match ? match[1].trim() : trimmed;
+  if (match) return match[1].trim();
+  const embeddedMatch = trimmed.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/i);
+  if (embeddedMatch) return embeddedMatch[1].trim();
+  return trimmed;
 }
 
 export function parseHermesReplyAndProposals(
@@ -260,8 +280,18 @@ export function validateProposalCandidate(
   packet: ScopedContextPacket
 ): AssistantProposal {
   const nowIso = new Date().toISOString();
-  const recordType = packet.openRecord?.recordType ?? 'workspace';
-  const recordId = packet.openRecord?.recordId ?? 'default';
+  const sessionParts = (packet.sessionId || '').split(':');
+  const sessionRecordType: ScopedRecordType =
+    sessionParts[1] === 'company_profile' ||
+    sessionParts[1] === 'buyer_inquiry' ||
+    sessionParts[1] === 'quotation' ||
+    sessionParts[1] === 'workspace'
+      ? (sessionParts[1] as ScopedRecordType)
+      : 'workspace';
+  const sessionRecordId = sessionParts.slice(2).join(':') || 'default';
+
+  const recordType = packet.openRecord?.recordType ?? sessionRecordType;
+  const recordId = packet.openRecord?.recordId ?? sessionRecordId;
   const rawField = typeof candidate.field === 'string' ? candidate.field.trim() : '';
   const rawAction = typeof candidate.action === 'string' ? candidate.action.trim() : '';
   const normalizedFieldKey = rawField.toLowerCase().replace(/\s+/g, '');
@@ -313,7 +343,297 @@ export function validateProposalCandidate(
     );
   }
 
-  // 2. Record must exist and be editable in its current state
+  // 1b. Cross-App Creation Proposals (valid on ANY screen: workspace, buyer_inquiry, company_profile)
+  const normalizedAction = rawAction.toLowerCase().replace(/[\s-]+/g, '_');
+  const rawPayloadObj =
+    candidate.payload &&
+    typeof candidate.payload === 'object' &&
+    !Array.isArray(candidate.payload)
+      ? (candidate.payload as Record<string, unknown>)
+      : candidate.actionPayload &&
+          typeof candidate.actionPayload === 'object' &&
+          !Array.isArray(candidate.actionPayload)
+        ? (candidate.actionPayload as Record<string, unknown>)
+        : {};
+
+  // Reject any attempt to sneak forbidden price/approval/status keys inside action payload
+  for (const k of Object.keys(rawPayloadObj)) {
+    const cleanKey = k.toLowerCase().replace(/[\s_-]+/g, '');
+    if (
+      FORBIDDEN_FIELD_TOKENS.has(cleanKey) ||
+      FORBIDDEN_FIELD_TOKENS.has(k.toLowerCase())
+    ) {
+      return baseRejected(
+        'forbidden_action',
+        'Invalid suggestion ignored: cross-app proposals can never set prices, margins, or approval statuses.'
+      );
+    }
+  }
+
+  if (normalizedAction === 'create_product') {
+    const productName =
+      (typeof rawPayloadObj.name === 'string' && rawPayloadObj.name.trim()) ||
+      (typeof rawProposed === 'string' ? rawProposed.trim() : '');
+    if (!productName) {
+      return baseRejected(
+        'invalid_value',
+        'Invalid suggestion ignored: Product name is required to add a catalog item.',
+        'Add Catalog Product'
+      );
+    }
+
+    const existingNames =
+      packet.workspaceCatalogSummary?.existingProductNames ?? [];
+    if (
+      existingNames.some(
+        (existing) => existing.trim().toLowerCase() === productName.toLowerCase()
+      )
+    ) {
+      return baseRejected(
+        'non_editable_state',
+        `Product "${productName}" already exists in the Product Master Catalog.`,
+        'Add Catalog Product'
+      );
+    }
+
+    const allowedKeys = [
+      'name',
+      'arabicName',
+      'commercialName',
+      'botanicalName',
+      'categoryId',
+      'subcategory',
+      'description',
+      'originCountry',
+      'productType',
+      'salesDescription',
+      'exportMarkets',
+      'commercialUnit',
+      'minimumOrderQuantity',
+      'hsCode',
+      'growingSeason',
+      'harvestPeriod',
+      'harvestRegions',
+      'storageTemperatureRange',
+      'relativeHumidityRange',
+      'shelfLifeInfo',
+    ];
+    const cleanPayload: Record<string, unknown> = { name: productName };
+    for (const k of allowedKeys) {
+      if (k !== 'name' && rawPayloadObj[k] !== undefined) {
+        cleanPayload[k] = rawPayloadObj[k];
+      }
+    }
+
+    return {
+      id: `prop-${crypto.randomUUID().slice(0, 8)}`,
+      recordType,
+      recordId,
+      proposalKind: 'create_product',
+      action: 'create_product',
+      field: 'productCatalog',
+      fieldLabel: 'Add Catalog Product',
+      actionPayload: cleanPayload,
+      currentValue: 'Not in catalog',
+      proposedValue: productName,
+      reason,
+      status: 'pending',
+      createdAt: nowIso,
+    };
+  }
+
+  if (normalizedAction === 'create_inquiry') {
+    if (!packet.companyProfileContext.isConfirmed) {
+      return baseRejected(
+        'non_editable_state',
+        'Confirm the company profile first before creating a buyer inquiry.',
+        'Create Buyer Inquiry'
+      );
+    }
+
+    const cleanStr = (v: unknown): string =>
+      typeof v === 'string' ? v.trim() : '';
+    const productName =
+      cleanStr(rawPayloadObj.productName) ||
+      cleanStr(rawPayloadObj.product) ||
+      (typeof rawProposed === 'string' ? rawProposed.trim() : '');
+    const buyerName = cleanStr(rawPayloadObj.buyerName);
+    const buyerCompany = cleanStr(rawPayloadObj.buyerCompany);
+    const buyerCountry = cleanStr(rawPayloadObj.buyerCountry);
+    const destinationCountry =
+      cleanStr(rawPayloadObj.destinationCountry) ||
+      cleanStr(rawPayloadObj.destination);
+    const variety = cleanStr(rawPayloadObj.variety);
+    const grade = cleanStr(rawPayloadObj.grade);
+    const size = cleanStr(rawPayloadObj.size);
+    const packaging = cleanStr(rawPayloadObj.packaging);
+    const incoterm = cleanStr(rawPayloadObj.incoterm).toUpperCase();
+    const specialRequirements = cleanStr(rawPayloadObj.specialRequirements);
+    const notes = cleanStr(rawPayloadObj.notes);
+    const quantityUnit = cleanStr(rawPayloadObj.quantityUnit);
+
+    let quantityValue: number | null = null;
+    if (
+      rawPayloadObj.quantityValue !== undefined &&
+      rawPayloadObj.quantityValue !== null &&
+      String(rawPayloadObj.quantityValue).trim() !== ''
+    ) {
+      const parsedNum = Number(
+        String(rawPayloadObj.quantityValue).replace(/,/g, '').trim()
+      );
+      if (!Number.isFinite(parsedNum) || parsedNum <= 0) {
+        return baseRejected(
+          'invalid_value',
+          'Invalid suggestion ignored: Inquiry quantity must be a positive number.',
+          'Create Buyer Inquiry'
+        );
+      }
+      quantityValue = parsedNum;
+    }
+
+    if (!buyerName && !buyerCompany && !productName) {
+      return baseRejected(
+        'invalid_value',
+        'Invalid suggestion ignored: Buyer inquiry needs a buyer name, company, or product.',
+        'Create Buyer Inquiry'
+      );
+    }
+
+    const cleanPayload: Record<string, unknown> = {
+      ...(buyerName ? { buyerName } : {}),
+      ...(buyerCompany ? { buyerCompany } : {}),
+      ...(buyerCountry ? { buyerCountry } : {}),
+      ...(destinationCountry ? { destinationCountry } : {}),
+      ...(productName ? { productName } : {}),
+      ...(variety ? { variety } : {}),
+      ...(grade ? { grade } : {}),
+      ...(size ? { size } : {}),
+      ...(packaging ? { packaging } : {}),
+      ...(quantityValue !== null ? { quantityValue } : {}),
+      ...(quantityUnit ? { quantityUnit } : {}),
+      ...(incoterm ? { incoterm } : {}),
+      ...(specialRequirements ? { specialRequirements } : {}),
+      ...(notes ? { notes } : {}),
+    };
+
+    const summaryValue =
+      [
+        productName,
+        buyerCompany || buyerName,
+        quantityValue !== null
+          ? `${quantityValue}${quantityUnit ? ` ${quantityUnit}` : ''}`
+          : '',
+        incoterm,
+      ]
+        .filter(Boolean)
+        .join(' · ') || 'New Buyer Inquiry';
+
+    return {
+      id: `prop-${crypto.randomUUID().slice(0, 8)}`,
+      recordType,
+      recordId,
+      proposalKind: 'create_inquiry',
+      action: 'create_inquiry',
+      field: 'buyerInquiries',
+      fieldLabel: 'Create Buyer Inquiry',
+      actionPayload: cleanPayload,
+      currentValue: 'New draft',
+      proposedValue: summaryValue,
+      reason,
+      status: 'pending',
+      createdAt: nowIso,
+    };
+  }
+
+  if (normalizedAction === 'create_task') {
+    const title =
+      (typeof rawPayloadObj.title === 'string' && rawPayloadObj.title.trim()) ||
+      (typeof rawProposed === 'string' ? rawProposed.trim() : '');
+    if (!title) {
+      return baseRejected(
+        'invalid_value',
+        'Invalid suggestion ignored: Operational task needs a title.',
+        'Create Operational Task'
+      );
+    }
+
+    const assigneeName =
+      (typeof rawPayloadObj.assigneeName === 'string' &&
+        rawPayloadObj.assigneeName.trim()) ||
+      'Export Desk Coordinator';
+    const assigneeRole =
+      (typeof rawPayloadObj.assigneeRole === 'string' &&
+        rawPayloadObj.assigneeRole.trim()) ||
+      'Export Coordinator';
+    const rawDue =
+      typeof rawPayloadObj.dueDate === 'string'
+        ? rawPayloadObj.dueDate.trim()
+        : '';
+    const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDue)
+      ? rawDue
+      : new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10);
+
+    const validPriorities = new Set(['low', 'medium', 'high', 'urgent']);
+    const rawPrio =
+      typeof rawPayloadObj.priority === 'string'
+        ? rawPayloadObj.priority.trim().toLowerCase()
+        : 'medium';
+    const priority = validPriorities.has(rawPrio) ? rawPrio : 'medium';
+
+    const validCategories = new Set([
+      'commercial_quotation',
+      'ai_workforce',
+      'company_profile',
+      'procurement_sourcing',
+      'due_diligence',
+      'cold_chain_ops',
+    ]);
+    const rawCat =
+      typeof rawPayloadObj.category === 'string'
+        ? rawPayloadObj.category.trim()
+        : 'commercial_quotation';
+    const category = validCategories.has(rawCat)
+      ? rawCat
+      : 'commercial_quotation';
+
+    const cleanPayload: Record<string, unknown> = {
+      title,
+      assigneeName,
+      assigneeRole,
+      dueDate,
+      priority,
+      category,
+      ...(typeof rawPayloadObj.linkedModuleId === 'string' &&
+      rawPayloadObj.linkedModuleId.trim()
+        ? { linkedModuleId: rawPayloadObj.linkedModuleId.trim() }
+        : {}),
+      ...(typeof rawPayloadObj.linkedRecordRef === 'string' &&
+      rawPayloadObj.linkedRecordRef.trim()
+        ? { linkedRecordRef: rawPayloadObj.linkedRecordRef.trim() }
+        : {}),
+      ...(typeof rawPayloadObj.notes === 'string' && rawPayloadObj.notes.trim()
+        ? { notes: rawPayloadObj.notes.trim() }
+        : {}),
+    };
+
+    return {
+      id: `prop-${crypto.randomUUID().slice(0, 8)}`,
+      recordType,
+      recordId,
+      proposalKind: 'create_task',
+      action: 'create_task',
+      field: 'operationalTasks',
+      fieldLabel: 'Create Operational Task',
+      actionPayload: cleanPayload,
+      currentValue: 'New task',
+      proposedValue: title,
+      reason,
+      status: 'pending',
+      createdAt: nowIso,
+    };
+  }
+
+  // 2. Record must exist and be editable in its current state for field_edit proposals
   if (!packet.openRecord || recordType === 'workspace') {
     return baseRejected(
       'non_editable_state',
@@ -507,6 +827,9 @@ export async function applyStoredProposal(input: {
   proposal: AssistantProposal;
   updatedInquiry?: unknown;
   updatedProfileSnapshot?: unknown;
+  createdProduct?: unknown;
+  createdInquiry?: unknown;
+  createdTask?: unknown;
   createdNewVersion?: boolean;
   newVersionNumber?: number;
 }> {
@@ -550,6 +873,137 @@ export async function applyStoredProposal(input: {
   }
 
   const nowIso = new Date().toISOString();
+
+  // Cross-App Proposals Execution
+  if (
+    proposal.proposalKind === 'create_product' ||
+    proposal.action === 'create_product'
+  ) {
+    const payload = proposal.actionPayload ?? {
+      name:
+        typeof proposal.proposedValue === 'string'
+          ? proposal.proposedValue
+          : '',
+    };
+    const summary = await listAllCatalogSummary();
+    const candidateName =
+      typeof payload.name === 'string' ? payload.name.trim() : '';
+    if (
+      candidateName &&
+      summary.existingProductNames.some(
+        (n) => n.trim().toLowerCase() === candidateName.toLowerCase()
+      )
+    ) {
+      const err = new Error(
+        `Product "${candidateName}" already exists in the Product Master Catalog.`
+      );
+      (err as Error & { statusCode?: number; code?: string }).statusCode = 409;
+      (err as Error & { code?: string }).code = 'PRODUCT_ALREADY_EXISTS';
+      throw err;
+    }
+
+    const createdProduct = await createCustomProduct(payload);
+    const appliedProposal =
+      (await updateProposalStatusInConversation(
+        input.recordType,
+        input.recordId,
+        input.proposalId,
+        (prev) => ({
+          ...prev,
+          status: 'applied',
+          appliedAt: nowIso,
+        })
+      )) ?? { ...proposal, status: 'applied', appliedAt: nowIso };
+
+    return {
+      proposal: appliedProposal,
+      createdProduct,
+    };
+  }
+
+  if (
+    proposal.proposalKind === 'create_inquiry' ||
+    proposal.action === 'create_inquiry'
+  ) {
+    const payload = (proposal.actionPayload ?? {}) as CreateBuyerInquiryInput;
+    const created = await createBuyerInquiry(payload);
+    const appliedProposal =
+      (await updateProposalStatusInConversation(
+        input.recordType,
+        input.recordId,
+        input.proposalId,
+        (prev) => ({
+          ...prev,
+          status: 'applied',
+          appliedAt: nowIso,
+        })
+      )) ?? { ...proposal, status: 'applied', appliedAt: nowIso };
+
+    return {
+      proposal: appliedProposal,
+      createdInquiry: created.inquiry,
+    };
+  }
+
+  if (
+    proposal.proposalKind === 'create_task' ||
+    proposal.action === 'create_task'
+  ) {
+    const payload = proposal.actionPayload ?? {};
+    const snapshot = await createTaskAssignment({
+      title:
+        typeof payload.title === 'string' && payload.title.trim()
+          ? payload.title.trim()
+          : String(proposal.proposedValue ?? 'Operational Task'),
+      assigneeName:
+        typeof payload.assigneeName === 'string' && payload.assigneeName.trim()
+          ? payload.assigneeName.trim()
+          : 'Export Desk Coordinator',
+      assigneeRole:
+        typeof payload.assigneeRole === 'string' && payload.assigneeRole.trim()
+          ? payload.assigneeRole.trim()
+          : 'Export Coordinator',
+      dueDate:
+        typeof payload.dueDate === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(payload.dueDate.trim())
+          ? payload.dueDate.trim()
+          : new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10),
+      priority:
+        typeof payload.priority === 'string'
+          ? (payload.priority as WorkflowPriority)
+          : 'medium',
+      category:
+        typeof payload.category === 'string'
+          ? (payload.category as WorkflowDomainCategory)
+          : 'commercial_quotation',
+      linkedModuleId:
+        typeof payload.linkedModuleId === 'string'
+          ? (payload.linkedModuleId as ModuleId)
+          : 'tasks_approvals',
+      linkedRecordRef:
+        typeof payload.linkedRecordRef === 'string'
+          ? payload.linkedRecordRef
+          : 'ASSISTANT',
+      notes: typeof payload.notes === 'string' ? payload.notes : '',
+    });
+    const createdTask = snapshot.tasks[0];
+    const appliedProposal =
+      (await updateProposalStatusInConversation(
+        input.recordType,
+        input.recordId,
+        input.proposalId,
+        (prev) => ({
+          ...prev,
+          status: 'applied',
+          appliedAt: nowIso,
+        })
+      )) ?? { ...proposal, status: 'applied', appliedAt: nowIso };
+
+    return {
+      proposal: appliedProposal,
+      createdTask,
+    };
+  }
 
   if (proposal.recordType === 'buyer_inquiry') {
     const inquiries = await readInquiriesStore();

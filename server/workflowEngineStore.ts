@@ -76,10 +76,18 @@ const VALID_MODULE_IDS: ModuleId[] = [
   'farms_suppliers',
   'procurement_sourcing',
   'receiving_qc',
+  'packing_house_production',
+  'inventory_warehousing',
   'export_documentation',
   'shipping_logistics',
+  'compliance_traceability',
+  'finance_accounting',
+  'costing_profitability',
+  'reports_analytics',
   'ai_workforce',
   'company_settings',
+  'users_permissions',
+  'audit_logs',
 ];
 
 function createHttpError(
