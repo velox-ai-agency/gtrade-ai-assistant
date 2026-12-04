@@ -18,6 +18,11 @@ import {
 } from '../types/companyOnboarding';
 import { Product } from '../types/productCatalog';
 import { TaskAssignmentRecord } from '../types/workflow';
+import {
+  BuyerCompany,
+  Lead,
+  ResearchActivity,
+} from '../types/leadIntelligence';
 
 export class HermesActionError extends Error {
   code?: string;
@@ -294,6 +299,9 @@ export async function applyAssistantProposalRequest(input: {
   createdProduct?: Product;
   createdInquiry?: BuyerInquiryRecord;
   createdTask?: TaskAssignmentRecord;
+  createdLead?: Lead;
+  createdCompany?: BuyerCompany;
+  createdLeadActivity?: ResearchActivity;
   createdNewVersion?: boolean;
   newVersionNumber?: number;
 }> {
@@ -320,6 +328,9 @@ export async function applyAssistantProposalRequest(input: {
     createdProduct?: Product;
     createdInquiry?: BuyerInquiryRecord;
     createdTask?: TaskAssignmentRecord;
+    createdLead?: Lead;
+    createdCompany?: BuyerCompany;
+    createdLeadActivity?: ResearchActivity;
     createdNewVersion?: boolean;
     newVersionNumber?: number;
   };
@@ -367,4 +378,92 @@ export async function requestScreenHint(input: {
     throw await parseHermesApiError(res, 'AI is unavailable right now');
   }
   return (await res.json()) as HermesScreenHintResponse;
+}
+
+export interface DiscoveredBuyerCandidateItem {
+  legalName: string;
+  country: string;
+  regionOrCity: string;
+  buyerType: Lead['buyerType'];
+  products: string[];
+  varieties: string[];
+  companySize: BuyerCompany['companySize'];
+  website: string | null;
+  estimatedPurchasingPotentialUsd: number | null;
+  certificationsRequired: string[];
+  rationale: string;
+  sourceUrl: string | null;
+  provenance: 'ai_inference';
+  alreadyInDatabase: boolean;
+}
+
+export interface DiscoverBuyersResponse {
+  ok: true;
+  searchSummary: string;
+  candidates: DiscoveredBuyerCandidateItem[];
+  groundingSources: Array<{ title: string; uri: string }>;
+  provenanceNote: string;
+}
+
+export async function discoverBuyersRequest(input: {
+  query?: string;
+  country?: string;
+  regionOrCity?: string;
+  product?: string;
+  variety?: string;
+  buyerType?: string;
+  targetMarket?: string;
+  dataScope?: DataClassificationMode;
+  limit?: number;
+}): Promise<DiscoverBuyersResponse> {
+  const res = await fetch('/api/leads/discover', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw await parseHermesApiError(
+      res,
+      'AI buyer discovery is unavailable right now.'
+    );
+  }
+  return (await res.json()) as DiscoverBuyersResponse;
+}
+
+export async function saveCustomLeadRequest(input: {
+  legalName: string;
+  country: string;
+  regionOrCity: string;
+  buyerType: Lead['buyerType'];
+  product?: string;
+  products?: string[];
+  variety?: string;
+  varieties?: string[];
+  website?: string | null;
+  companySize?: BuyerCompany['companySize'];
+  estimatedPurchasingPotentialUsd?: number | null;
+  certificationsRequired?: string[];
+  notes?: string;
+  sourceUrl?: string | null;
+  sourceKind: 'ai_discovery' | 'manual_entry';
+}): Promise<{
+  ok: boolean;
+  company: BuyerCompany;
+  lead: Lead;
+  activity: ResearchActivity;
+}> {
+  const res = await fetch('/api/leads/custom', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw await parseHermesApiError(res, 'Unable to save buyer lead record.');
+  }
+  return (await res.json()) as {
+    ok: boolean;
+    company: BuyerCompany;
+    lead: Lead;
+    activity: ResearchActivity;
+  };
 }

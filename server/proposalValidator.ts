@@ -28,6 +28,11 @@ import {
   createCustomProduct,
   listAllCatalogSummary,
 } from './productCatalogExtrasStore';
+import {
+  createCustomLead,
+  CreateCustomLeadInput,
+  listExistingLeadNames,
+} from './customLeadsStore';
 import { createTaskAssignment } from './workflowEngineStore';
 
 const FORBIDDEN_FIELD_TOKENS = new Set([
@@ -633,6 +638,93 @@ export function validateProposalCandidate(
     };
   }
 
+  if (normalizedAction === 'create_lead') {
+    const cleanStr = (v: unknown): string =>
+      typeof v === 'string' ? v.trim() : '';
+    const explicitLegal =
+      cleanStr(rawPayloadObj.legalName) || cleanStr(rawPayloadObj.companyName);
+    const fallbackProposed =
+      typeof rawProposed === 'string'
+        ? rawProposed.trim().replace(/\s*\([^)]*\)\s*$/, '').trim() ||
+          rawProposed.trim()
+        : '';
+    const legalName = explicitLegal || fallbackProposed;
+
+    if (!legalName) {
+      return baseRejected(
+        'invalid_value',
+        'Invalid suggestion ignored: Buyer company name is required to add a lead.',
+        'Add Candidate Buyer Lead'
+      );
+    }
+
+    const existingLeadNames =
+      packet.workspaceCatalogSummary?.existingLeadNames ?? [];
+    if (
+      existingLeadNames.some(
+        (existing) => existing.trim().toLowerCase() === legalName.toLowerCase()
+      )
+    ) {
+      return baseRejected(
+        'non_editable_state',
+        `Buyer "${legalName}" already exists in the Lead Database.`,
+        'Add Candidate Buyer Lead'
+      );
+    }
+
+    const country = cleanStr(rawPayloadObj.country) || 'Netherlands';
+    const regionOrCity = cleanStr(rawPayloadObj.regionOrCity) || 'Main Port';
+    const buyerType =
+      cleanStr(rawPayloadObj.buyerType) || 'fresh_produce_importer';
+    const product = cleanStr(rawPayloadObj.product) || 'Fresh Oranges';
+    const variety = cleanStr(rawPayloadObj.variety) || 'Export Grade';
+
+    const allowedKeys = [
+      'country',
+      'regionOrCity',
+      'buyerType',
+      'product',
+      'products',
+      'variety',
+      'varieties',
+      'website',
+      'companySize',
+      'estimatedPurchasingPotentialUsd',
+      'certificationsRequired',
+      'notes',
+      'sourceUrl',
+    ];
+    const cleanPayload: Record<string, unknown> = {
+      legalName,
+      country,
+      regionOrCity,
+      buyerType,
+      product,
+      variety,
+    };
+    for (const k of allowedKeys) {
+      if (rawPayloadObj[k] !== undefined && cleanPayload[k] === undefined) {
+        cleanPayload[k] = rawPayloadObj[k];
+      }
+    }
+
+    return {
+      id: `prop-${crypto.randomUUID().slice(0, 8)}`,
+      recordType,
+      recordId,
+      proposalKind: 'create_lead',
+      action: 'create_lead',
+      field: 'leadIntelligence',
+      fieldLabel: 'Add Candidate Buyer Lead',
+      actionPayload: cleanPayload,
+      currentValue: 'Not in Lead Database',
+      proposedValue: `${legalName} (${country})`,
+      reason,
+      status: 'pending',
+      createdAt: nowIso,
+    };
+  }
+
   // 2. Record must exist and be editable in its current state for field_edit proposals
   if (!packet.openRecord || recordType === 'workspace') {
     return baseRejected(
@@ -830,6 +922,9 @@ export async function applyStoredProposal(input: {
   createdProduct?: unknown;
   createdInquiry?: unknown;
   createdTask?: unknown;
+  createdLead?: unknown;
+  createdCompany?: unknown;
+  createdLeadActivity?: unknown;
   createdNewVersion?: boolean;
   newVersionNumber?: number;
 }> {
@@ -1002,6 +1097,58 @@ export async function applyStoredProposal(input: {
     return {
       proposal: appliedProposal,
       createdTask,
+    };
+  }
+
+  if (
+    proposal.proposalKind === 'create_lead' ||
+    proposal.action === 'create_lead'
+  ) {
+    const payload = (proposal.actionPayload ?? {}) as CreateCustomLeadInput;
+    const candidateName =
+      typeof payload.legalName === 'string' && payload.legalName.trim()
+        ? payload.legalName.trim()
+        : typeof proposal.proposedValue === 'string'
+          ? proposal.proposedValue.trim()
+          : '';
+    const existingNames = await listExistingLeadNames();
+    if (
+      candidateName &&
+      existingNames.some(
+        (n) => n.trim().toLowerCase() === candidateName.toLowerCase()
+      )
+    ) {
+      const err = new Error(
+        `Buyer "${candidateName}" already exists in the Lead Database.`
+      );
+      (err as Error & { statusCode?: number; code?: string }).statusCode = 409;
+      (err as Error & { code?: string }).code = 'LEAD_ALREADY_EXISTS';
+      throw err;
+    }
+
+    const created = await createCustomLead({
+      ...payload,
+      ...(candidateName ? { legalName: candidateName } : {}),
+      sourceKind: 'ai_discovery',
+    });
+
+    const appliedProposal =
+      (await updateProposalStatusInConversation(
+        input.recordType,
+        input.recordId,
+        input.proposalId,
+        (prev) => ({
+          ...prev,
+          status: 'applied',
+          appliedAt: nowIso,
+        })
+      )) ?? { ...proposal, status: 'applied', appliedAt: nowIso };
+
+    return {
+      proposal: appliedProposal,
+      createdLead: created.lead,
+      createdCompany: created.company,
+      createdLeadActivity: created.activity,
     };
   }
 

@@ -162,8 +162,9 @@ async function buildAssistantPromptAndPacket(
     'Answer strictly using the SCOPED_CONTEXT_PACKET provided by the backend (including openRecord, companyProfileContext, and workspaceCatalogSummary). Never invent private records, prices, or unconfirmed data. Your output is always an AI suggestion requiring user confirmation.',
     'You can help the user in any screen in two ways:',
     '1) Suggest editing an editable field on an open inquiry or unconfirmed draft profile by returning JSON: {"answer": "...", "proposals": [{"action": "field_edit", "field": "<fieldName>", "proposedValue": <value>, "reason": "<short reason>"}]}.',
-    '2) Propose cross-app record creation from ANY screen when the user asks to add a product, log a buyer inquiry, or create an operational task, using these exact proposal shapes in JSON:',
+    '2) Propose cross-app record creation from ANY screen when the user asks to add a product, find/add buyer leads, log a buyer inquiry, or create an operational task, using these exact proposal shapes in JSON:',
     '- Add product to Product Master Catalog (pick a matching categoryId from workspaceCatalogSummary.categories such as cat-alliums for Garlic/Onions, cat-citrus, cat-grapes-berries, cat-tropical, or cat-roots): {"answer": "...", "proposals": [{"action": "create_product", "field": "productCatalog", "proposedValue": "<Product Name>", "reason": "<short reason>", "payload": {"name": "<Product Name>", "arabicName": "<Arabic Name>", "commercialName": "...", "botanicalName": "...", "categoryId": "<categoryId>", "hsCode": "...", "productType": "fresh", "commercialUnit": "...", "exportMarkets": ["European Union"], "storageTemperatureRange": "...", "shelfLifeInfo": "..."}}]}.',
+    '- Discover or add new candidate buyer leads (exclude names already in workspaceCatalogSummary.existingLeadNames; ALWAYS mark them as unverified candidates requiring Due Diligence, never fabricate registration numbers): {"answer": "...", "proposals": [{"action": "create_lead", "field": "leadIntelligence", "proposedValue": "<Company Name> (<Country>)", "reason": "<short fit note + requires Due Diligence>", "payload": {"legalName": "<Company Name>", "country": "<Country>", "regionOrCity": "<City/Port>", "buyerType": "fresh_produce_importer|fruit_veg_wholesaler|food_distributor|supermarket_chain|retail_group|food_service_supplier|trading_company|fresh_produce_processor|packaging_distribution", "product": "<Product>", "variety": "<Variety>", "website": "https://... or null", "estimatedPurchasingPotentialUsd": 450000, "notes": "<brief AI discovery note>"}}]}. You may include 1 to 3 proposals when the user asks to search for or find buyers.',
     '- Create a draft buyer inquiry (requires companyProfileContext.isConfirmed === true): {"answer": "...", "proposals": [{"action": "create_inquiry", "field": "buyerInquiries", "proposedValue": "<Product · Buyer>", "reason": "<short reason>", "payload": {"buyerName": "...", "buyerCompany": "...", "buyerCountry": "...", "destinationCountry": "...", "productName": "...", "quantityValue": 20, "quantityUnit": "MT", "incoterm": "FOB", "notes": "..."}}]}.',
     '- Create an operational task: {"answer": "...", "proposals": [{"action": "create_task", "field": "operationalTasks", "proposedValue": "<Task Title>", "reason": "<short reason>", "payload": {"title": "...", "assigneeName": "...", "assigneeRole": "...", "priority": "medium", "dueDate": "YYYY-MM-DD", "category": "commercial_quotation", "notes": "..."}}]}.',
     'Otherwise reply concisely in plain text (in the same language as the user when appropriate).',
@@ -385,11 +386,19 @@ export async function executeOperationAttempt(input: {
       const { packet, systemPrompt, userPrompt } =
         await buildAssistantPromptAndPacket(input.snapshot);
 
+      const msgLower = (input.snapshot.message ?? '').toLowerCase();
+      const wantsLeadSearch =
+        input.snapshot.recordId === 'lg_discover' ||
+        /buyer|importer|lead|wholesaler|supermarket|distributor|مشتر|مستورد|عملاء/i.test(
+          msgLower
+        );
+
       const hermesRes = await callHermesBackend({
         feature: 'run_submission',
         dataScope: input.snapshot.dataScope,
         systemPrompt,
         userPrompt,
+        useGoogleSearch: wantsLeadSearch,
         sessionId: packet.sessionId,
         operationId: input.operationId,
         idempotencyKey: input.idempotencyKey,

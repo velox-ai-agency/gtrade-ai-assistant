@@ -56,6 +56,15 @@ import {
 } from './server/proposalValidator';
 import { readCustomProducts } from './server/productCatalogExtrasStore';
 import {
+  createCustomLead,
+  CreateCustomLeadInput,
+  readCustomLeads,
+} from './server/customLeadsStore';
+import {
+  BuyerDiscoveryRequest,
+  discoverBuyerCandidates,
+} from './server/buyerDiscoveryEngine';
+import {
   getOperationById,
   listOperationsForRecord,
   prepareOperationForAction,
@@ -1194,6 +1203,57 @@ export function createApp() {
           err instanceof Error
             ? err.message
             : 'Unable to read custom catalog products.',
+      });
+    }
+  });
+
+  // Persistent custom/AI-discovered buyer leads & AI buyer discovery search
+  app.get('/api/leads/custom', async (_req: Request, res: Response) => {
+    try {
+      const data = await readCustomLeads();
+      res.json(data);
+    } catch (err) {
+      res.status(500).json({
+        error: 'STORAGE_READ_ERROR',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to read custom buyer leads.',
+      });
+    }
+  });
+
+  app.post('/api/leads/custom', async (req: Request, res: Response) => {
+    try {
+      const created = await createCustomLead(
+        (req.body ?? {}) as CreateCustomLeadInput
+      );
+      res.status(201).json({ ok: true, ...created });
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 400).json({
+        error: errObj.code ?? 'LEAD_CREATE_ERROR',
+        message:
+          errObj.message || 'Unable to create buyer lead record.',
+      });
+    }
+  });
+
+  app.post('/api/leads/discover', async (req: Request, res: Response) => {
+    try {
+      const result = await discoverBuyerCandidates(
+        (req.body ?? {}) as BuyerDiscoveryRequest
+      );
+      res.json(result);
+    } catch (err) {
+      const errObj = err as Error & Record<string, unknown> & {
+        statusCode?: number;
+        code?: string;
+      };
+      res.status(errObj.statusCode ?? 503).json({
+        error: errObj.code ?? 'BUYER_DISCOVERY_ERROR',
+        message: errObj.message || 'AI buyer discovery is unavailable right now.',
+        retryAfterSeconds: errObj.retryAfterSeconds,
       });
     }
   });

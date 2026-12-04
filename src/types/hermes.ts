@@ -57,6 +57,7 @@ export interface ScopedContextPacket {
   workspaceCatalogSummary?: {
     categories: Array<{ id: string; name: string; nameAr: string }>;
     existingProductNames: string[];
+    existingLeadNames?: string[];
     supportedCrossAppActions: string[];
   };
   userMessage?: string;
@@ -74,7 +75,8 @@ export type AssistantProposalKind =
   | 'field_edit'
   | 'create_product'
   | 'create_inquiry'
-  | 'create_task';
+  | 'create_task'
+  | 'create_lead';
 
 export interface AssistantProposal {
   id: string;

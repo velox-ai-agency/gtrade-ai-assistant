@@ -3,10 +3,16 @@ import { GoogleGenAI } from '@google/genai';
 
 const DEMO_GEMINI_MODEL = 'gemini-4-hydrogen';
 
+export interface GroundingSourceLink {
+  title: string;
+  uri: string;
+}
+
 export interface BuiltinGeminiCallOptions {
   systemPrompt: string;
   userPrompt: string;
   responseFormatJson?: boolean;
+  useGoogleSearch?: boolean;
   operationId?: string;
   idempotencyKey?: string;
   abortSignal?: AbortSignal;
@@ -21,6 +27,7 @@ export interface BuiltinGeminiCallResult {
   finishReason?: string;
   isPartial: boolean;
   partialNotice?: string;
+  groundingSources?: GroundingSourceLink[];
 }
 
 function makeGeminiError(
@@ -38,6 +45,8 @@ export function isBuiltinGeminiConfigured(): boolean {
   const key = (process.env.GEMINI_API_KEY || '').trim();
   return Boolean(key && key !== 'MY_GEMINI_API_KEY');
 }
+
+const searchToolDisabledKeys = new Set<string>();
 
 export async function callBuiltinGemini(
   options: BuiltinGeminiCallOptions
@@ -100,18 +109,52 @@ export async function callBuiltinGemini(
   }
 
   try {
-    const generatePromise = ai.models.generateContent({
-      model: DEMO_GEMINI_MODEL,
-      contents: options.userPrompt,
-      config: {
-        systemInstruction: options.systemPrompt,
-        ...(options.responseFormatJson
-          ? { responseMimeType: 'application/json' }
-          : {}),
-      },
-    });
+    const keyFingerprint = crypto
+      .createHash('sha256')
+      .update(apiKey)
+      .digest('hex')
+      .slice(0, 12);
+    const useSearch =
+      Boolean(options.useGoogleSearch) &&
+      !searchToolDisabledKeys.has(keyFingerprint);
 
-    const response = await Promise.race([generatePromise, abortPromise]);
+    const runGenerate = async (withSearchTool: boolean) => {
+      const generatePromise = ai.models.generateContent({
+        model: DEMO_GEMINI_MODEL,
+        contents: options.userPrompt,
+        config: {
+          systemInstruction: options.systemPrompt,
+          ...(withSearchTool
+            ? { tools: [{ googleSearch: {} }] }
+            : options.responseFormatJson
+              ? { responseMimeType: 'application/json' }
+              : {}),
+        },
+      });
+      return Promise.race([generatePromise, abortPromise]);
+    };
+
+    let response;
+    try {
+      response = await runGenerate(useSearch);
+    } catch (searchErr) {
+      const maybeStatus = (searchErr as { status?: number; message?: string })
+        ?.status;
+      const maybeMsg = (searchErr as { message?: string })?.message || '';
+      const isSearchToolFailure =
+        useSearch &&
+        (maybeStatus === 429 ||
+          maybeStatus === 400 ||
+          /tool|google.?search|grounding|quota|resource exhausted/i.test(
+            maybeMsg
+          ));
+      if (isSearchToolFailure) {
+        response = await runGenerate(false);
+        searchToolDisabledKeys.add(keyFingerprint);
+      } else {
+        throw searchErr;
+      }
+    }
 
     if (options.abortSignal?.aborted) {
       throw makeGeminiError('Request stopped.', 409, 'HERMES_RUN_CANCELLED', {
@@ -129,6 +172,25 @@ export async function callBuiltinGemini(
     const isPartial =
       normFinish === 'max_tokens' || normFinish === 'length';
 
+    const rawChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks;
+    const groundingSources: GroundingSourceLink[] = Array.isArray(rawChunks)
+      ? rawChunks
+          .map((chunk: unknown) => {
+            const web = (chunk as { web?: { uri?: string; title?: string } })?.web;
+            if (web?.uri && typeof web.uri === 'string') {
+              return {
+                uri: web.uri,
+                title:
+                  typeof web.title === 'string' && web.title.trim()
+                    ? web.title.trim()
+                    : web.uri,
+              };
+            }
+            return null;
+          })
+          .filter((item): item is GroundingSourceLink => Boolean(item))
+      : [];
+
     return {
       text: rawText,
       operationId,
@@ -139,6 +201,7 @@ export async function callBuiltinGemini(
       partialNotice: isPartial
         ? 'Partial answer: the model reached its response output limit before finishing. Review carefully before using.'
         : undefined,
+      ...(groundingSources.length > 0 ? { groundingSources } : {}),
     };
   } catch (err) {
     const maybeErr = err as { code?: string; status?: number; message?: string };

@@ -120,7 +120,9 @@ import {
   ProductCatalogState,
 } from './services/productCatalogService';
 import {
+  DiscoveredBuyerCandidateItem,
   fetchHermesStatus,
+  saveCustomLeadRequest,
   verifyHermesControlsRequest,
 } from './services/hermesStatusService';
 import {
@@ -139,7 +141,7 @@ import {
   HermesStatusPayload,
   ScopedRecordRef,
 } from './types/hermes';
-import { BuyerCompany, Lead } from './types/leadIntelligence';
+import { BuyerCompany, Lead, ResearchActivity } from './types/leadIntelligence';
 import { ModuleId } from './types/navigation';
 import { Product, ProductSpecification } from './types/productCatalog';
 
@@ -319,6 +321,42 @@ export default function App() {
           });
         }
       })
+      .catch(() => undefined);
+
+    fetch('/api/leads/custom')
+      .then((r) => (r.ok ? r.json() : { companies: [], leads: [], activities: [] }))
+      .then(
+        (data: {
+          companies?: BuyerCompany[];
+          leads?: Lead[];
+          activities?: ResearchActivity[];
+        }) => {
+          if (cancelled) return;
+          const customCompanies = Array.isArray(data.companies) ? data.companies : [];
+          const customLeads = Array.isArray(data.leads) ? data.leads : [];
+          const customActivities = Array.isArray(data.activities) ? data.activities : [];
+          if (customLeads.length === 0 && customCompanies.length === 0) return;
+
+          setLeadState((prev) => {
+            const existingLeadIds = new Set(prev.leads.map((l) => l.id));
+            const existingCompanyIds = new Set(prev.companies.map((c) => c.id));
+            const existingActIds = new Set(prev.activities.map((a) => a.id));
+            const freshLeads = customLeads.filter((l) => !existingLeadIds.has(l.id));
+            const freshCompanies = customCompanies.filter(
+              (c) => !existingCompanyIds.has(c.id)
+            );
+            const freshActs = customActivities.filter(
+              (a) => !existingActIds.has(a.id)
+            );
+            return {
+              ...prev,
+              companies: [...freshCompanies, ...prev.companies],
+              leads: [...freshLeads, ...prev.leads],
+              activities: [...freshActs, ...prev.activities],
+            };
+          });
+        }
+      )
       .catch(() => undefined);
 
     fetchHermesStatus()
@@ -801,27 +839,89 @@ export default function App() {
       updatedAt: nowIso.slice(0, 10),
     };
 
+    saveCustomLeadRequest({
+      legalName: input.legalName,
+      country: input.country,
+      regionOrCity: input.regionOrCity,
+      buyerType: input.buyerType,
+      product: input.product,
+      variety: input.variety,
+      estimatedPurchasingPotentialUsd: input.estimatedPurchasingPotentialUsd,
+      sourceKind: 'manual_entry',
+    })
+      .then((res) => {
+        setLeadState((prev) => ({
+          ...prev,
+          companies: prev.companies.some((c) => c.id === res.company.id)
+            ? prev.companies
+            : [res.company, ...prev.companies],
+          leads: prev.leads.some((l) => l.id === res.lead.id)
+            ? prev.leads
+            : [res.lead, ...prev.leads],
+          activities: prev.activities.some((a) => a.id === res.activity.id)
+            ? prev.activities
+            : [res.activity, ...prev.activities],
+        }));
+        setSelectedLeadId(res.lead.id);
+      })
+      .catch(() => {
+        setLeadState((prev) => ({
+          ...prev,
+          companies: [newBuyer, ...prev.companies],
+          leads: [newLead, ...prev.leads],
+          activities: [
+            {
+              id: `act-${Date.now()}`,
+              tenantId: activeCompany.tenantId,
+              erpCompanyId: activeCompany.id,
+              leadId,
+              buyerCompanyId: companyId,
+              actor: 'Export Desk User',
+              actorKind: 'salesperson',
+              activityType: 'Manual Buyer Added',
+              summary: `Added manual buyer record ${input.legalName} (${input.country}).`,
+              timestampIso: nowIso,
+            },
+            ...prev.activities,
+          ],
+        }));
+        setSelectedLeadId(leadId);
+      });
+  };
+
+  const handleSaveDiscoveredCandidate = async (
+    candidate: DiscoveredBuyerCandidateItem
+  ): Promise<string> => {
+    const res = await saveCustomLeadRequest({
+      legalName: candidate.legalName,
+      country: candidate.country,
+      regionOrCity: candidate.regionOrCity,
+      buyerType: candidate.buyerType,
+      products: candidate.products,
+      varieties: candidate.varieties,
+      website: candidate.website,
+      companySize: candidate.companySize,
+      estimatedPurchasingPotentialUsd: candidate.estimatedPurchasingPotentialUsd,
+      certificationsRequired: candidate.certificationsRequired,
+      notes: candidate.rationale,
+      sourceUrl: candidate.sourceUrl,
+      sourceKind: 'ai_discovery',
+    });
+
     setLeadState((prev) => ({
       ...prev,
-      companies: [newBuyer, ...prev.companies],
-      leads: [newLead, ...prev.leads],
-      activities: [
-        {
-          id: `act-${Date.now()}`,
-          tenantId: activeCompany.tenantId,
-          erpCompanyId: activeCompany.id,
-          leadId,
-          buyerCompanyId: companyId,
-          actor: 'Export Desk User',
-          actorKind: 'salesperson',
-          activityType: 'Manual Buyer Added',
-          summary: `Added manual buyer record ${input.legalName} (${input.country}).`,
-          timestampIso: nowIso,
-        },
-        ...prev.activities,
-      ],
+      companies: prev.companies.some((c) => c.id === res.company.id)
+        ? prev.companies
+        : [res.company, ...prev.companies],
+      leads: prev.leads.some((l) => l.id === res.lead.id)
+        ? prev.leads
+        : [res.lead, ...prev.leads],
+      activities: prev.activities.some((a) => a.id === res.activity.id)
+        ? prev.activities
+        : [res.activity, ...prev.activities],
     }));
-    setSelectedLeadId(leadId);
+    setSelectedLeadId(res.lead.id);
+    return res.lead.id;
   };
 
   const renderModuleContent = () => {
@@ -898,6 +998,7 @@ export default function App() {
           <DiscoverBuyersPage
             locale={locale}
             currency={currency}
+            dataScope={dataScope}
             state={syncedLeadState}
             presetFilter={discoveryPreset}
             onNavigate={handleSelectModule}
@@ -919,6 +1020,8 @@ export default function App() {
               }))
             }
             onAddNewLeadRecord={handleAddManualLead}
+            onAddDiscoveredCandidate={handleSaveDiscoveredCandidate}
+            onScopeChange={(scope) => updateModuleScope('lg_discover', scope)}
           />
         );
 
@@ -2272,6 +2375,25 @@ export default function App() {
               ],
             };
           });
+        }
+        if (payload.createdLead && payload.createdCompany) {
+          const newLead = payload.createdLead;
+          const newCompany = payload.createdCompany;
+          const newAct = payload.createdLeadActivity;
+          setLeadState((prev) => ({
+            ...prev,
+            companies: prev.companies.some((c) => c.id === newCompany.id)
+              ? prev.companies
+              : [newCompany, ...prev.companies],
+            leads: prev.leads.some((l) => l.id === newLead.id)
+              ? prev.leads
+              : [newLead, ...prev.leads],
+            activities:
+              newAct && !prev.activities.some((a) => a.id === newAct.id)
+                ? [newAct, ...prev.activities]
+                : prev.activities,
+          }));
+          setSelectedLeadId(newLead.id);
         }
         if (payload.createdTask) {
           window.dispatchEvent(new CustomEvent('smart-ai-trader:workflow-updated'));

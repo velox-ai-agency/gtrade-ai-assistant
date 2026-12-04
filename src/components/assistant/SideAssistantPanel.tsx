@@ -41,6 +41,11 @@ import { Locale } from '../../types/domain';
 import { Product } from '../../types/productCatalog';
 import { TaskAssignmentRecord } from '../../types/workflow';
 import {
+  BuyerCompany,
+  Lead,
+  ResearchActivity,
+} from '../../types/leadIntelligence';
+import {
   AssistantConversationMessage,
   AssistantProposal,
   DataClassificationMode,
@@ -62,6 +67,9 @@ export interface ProposalAppliedCallbackPayload {
   createdProduct?: Product;
   createdInquiry?: BuyerInquiryRecord;
   createdTask?: TaskAssignmentRecord;
+  createdLead?: Lead;
+  createdCompany?: BuyerCompany;
+  createdLeadActivity?: ResearchActivity;
 }
 
 interface PendingOperationFailure {

@@ -9,7 +9,11 @@ import {
   HermesStatusPayload,
 } from '../src/types/hermes';
 import { AppEnvironmentMode, LiveAiProvider } from '../src/types/systemSettings';
-import { callBuiltinGemini, isBuiltinGeminiConfigured } from './demoGeminiClient';
+import {
+  callBuiltinGemini,
+  GroundingSourceLink,
+  isBuiltinGeminiConfigured,
+} from './demoGeminiClient';
 import { getSystemRuntimeSettingsPayload } from './systemSettingsStore';
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
@@ -1011,6 +1015,7 @@ export interface HermesCallOptions {
   operationId?: string;
   idempotencyKey?: string;
   responseFormatJson?: boolean;
+  useGoogleSearch?: boolean;
   abortSignal?: AbortSignal;
   onRunStarted?: (runId: string) => void | Promise<void>;
   onProgress?: (step: string) => void | Promise<void>;
@@ -1025,6 +1030,7 @@ export interface HermesCallResult {
   isPartial?: boolean;
   partialNotice?: string;
   runtimeKind: HermesRuntimeKind;
+  groundingSources?: GroundingSourceLink[];
 }
 
 function evaluateRunTerminalOrCompletePayload(
@@ -1406,6 +1412,7 @@ export async function callHermesBackend(
       systemPrompt: options.systemPrompt,
       userPrompt: options.userPrompt,
       responseFormatJson: options.responseFormatJson,
+      useGoogleSearch: options.useGoogleSearch,
       operationId: options.operationId,
       idempotencyKey: options.idempotencyKey,
       abortSignal: options.abortSignal,

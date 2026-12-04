@@ -5,6 +5,7 @@ import {
   ScopedTaskType,
 } from '../src/types/hermes';
 import { readCompanyProfilesStore } from './companyProfilesStore';
+import { listExistingLeadNames } from './customLeadsStore';
 import { readInquiriesStore } from './inquiriesStore';
 import { listAllCatalogSummary } from './productCatalogExtrasStore';
 
@@ -191,13 +192,20 @@ export async function buildScopedContextPacket(
   const taskType: ScopedTaskType = input.taskType;
   const sessionId = `${taskType}:${recordType}:${recordId}`;
 
-  const [profilesStore, catalogSummary] = await Promise.all([
+  const [profilesStore, catalogSummary, existingLeadNames] = await Promise.all([
     readCompanyProfilesStore(),
     listAllCatalogSummary(),
+    listExistingLeadNames(),
   ]);
   const workspaceCatalogSummary = {
     ...catalogSummary,
-    supportedCrossAppActions: ['create_product', 'create_inquiry', 'create_task'],
+    existingLeadNames,
+    supportedCrossAppActions: [
+      'create_product',
+      'create_inquiry',
+      'create_task',
+      'create_lead',
+    ],
   };
   const isQuoteOrInquiryTask =
     taskType === 'inquiry_extract' ||

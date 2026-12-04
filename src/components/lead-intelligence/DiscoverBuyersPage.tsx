@@ -1,22 +1,37 @@
 import {
+  AlertCircle,
   Ban,
   Building2,
+  CheckCircle2,
+  ExternalLink,
   GitCompare,
+  Loader2,
   PlusCircle,
   RotateCcw,
   Search,
   ShieldAlert,
+  Sparkles,
+  X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BUYER_CATEGORIES_ORDER } from '../../data/sampleLeadData';
 import { getTranslations } from '../../i18n';
 import { formatCurrencyValue } from '../../lib/utils';
+import {
+  DiscoveredBuyerCandidateItem,
+  discoverBuyersRequest,
+} from '../../services/hermesStatusService';
 import {
   filterDiscoveryLeads,
   LeadIntelligenceState,
 } from '../../services/leadIntelligenceService';
 import { CurrencyCode, Locale } from '../../types/domain';
-import { BuyerCompany, DiscoverySearchFilters, Lead } from '../../types/leadIntelligence';
+import { DataClassificationMode, ScopedRecordRef } from '../../types/hermes';
+import {
+  BuyerCompany,
+  DiscoverySearchFilters,
+  Lead,
+} from '../../types/leadIntelligence';
 import { ModuleId } from '../../types/navigation';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
@@ -37,6 +52,7 @@ import { LeadModuleShell, RiskIndicator } from './LeadModuleShell';
 interface DiscoverBuyersPageProps {
   locale: Locale;
   currency: CurrencyCode;
+  dataScope?: DataClassificationMode;
   state: LeadIntelligenceState;
   presetFilter?: { country?: string; product?: string; opportunityTitle?: string } | null;
   onNavigate: (moduleId: ModuleId) => void;
@@ -53,6 +69,10 @@ interface DiscoverBuyersPageProps {
     variety: string;
     estimatedPurchasingPotentialUsd: number;
   }) => void;
+  onAddDiscoveredCandidate?: (
+    candidate: DiscoveredBuyerCandidateItem
+  ) => Promise<string>;
+  onScopeChange?: (scope: ScopedRecordRef) => void;
 }
 
 const DEFAULT_FILTERS: DiscoverySearchFilters = {
@@ -72,6 +92,7 @@ const DEFAULT_FILTERS: DiscoverySearchFilters = {
 export function DiscoverBuyersPage({
   locale,
   currency,
+  dataScope = 'test_data',
   state,
   presetFilter,
   onNavigate,
@@ -80,6 +101,8 @@ export function DiscoverBuyersPage({
   onBulkStartDueDiligence,
   onMarkIrrelevant,
   onAddNewLeadRecord,
+  onAddDiscoveredCandidate,
+  onScopeChange,
 }: DiscoverBuyersPageProps) {
   const t = getTranslations(locale);
   const [filters, setFilters] = useState<DiscoverySearchFilters>(() => ({
@@ -97,9 +120,22 @@ export function DiscoverBuyersPage({
       }));
     }
   }, [presetFilter]);
+
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+
+  // AI Discovery Search state
+  const [aiQuery, setAiQuery] = useState('');
+  const [searchingAi, setSearchingAi] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiSummary, setAiSummary] = useState<string | null>(null);
+  const [aiProvenanceNote, setAiProvenanceNote] = useState<string | null>(null);
+  const [aiCandidates, setAiCandidates] = useState<DiscoveredBuyerCandidateItem[]>([]);
+  const [aiSources, setAiSources] = useState<Array<{ title: string; uri: string }>>([]);
+  const [addedMap, setAddedMap] = useState<Record<string, string>>({});
+  const [addingCandidateKey, setAddingCandidateKey] = useState<string | null>(null);
+  const [addingAll, setAddingAll] = useState(false);
 
   const [newCompanyName, setNewCompanyName] = useState('');
   const [newCountry, setNewCountry] = useState('Netherlands');
@@ -134,6 +170,42 @@ export function DiscoverBuyersPage({
 
   const results = filterDiscoveryLeads(state.leads, state.companies, filters);
 
+  const onScopeChangeRef = useRef(onScopeChange);
+  onScopeChangeRef.current = onScopeChange;
+
+  // Sync active filters/criteria to global AI Side Assistant scope
+  useEffect(() => {
+    if (!onScopeChangeRef.current) return;
+    onScopeChangeRef.current({
+      recordType: 'workspace',
+      recordId: 'lg_discover',
+      taskType: 'workspace_assist',
+      screenName: t.modules.lg_discover.title,
+      label:
+        filters.country !== 'all' || filters.product !== 'all'
+          ? `${t.modules.lg_discover.title} (${[
+              filters.product !== 'all' ? filters.product : '',
+              filters.country !== 'all' ? filters.country : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')})`
+          : t.modules.lg_discover.title,
+      openDraftSnapshot: {
+        screen: 'DiscoverBuyers',
+        activeFilters: filters,
+        aiSearchQuery: aiQuery.trim() || null,
+        matchingExistingLeads: results.length,
+        totalDatabaseLeads: state.leads.length,
+      },
+    });
+  }, [
+    t.modules.lg_discover.title,
+    filters,
+    aiQuery,
+    results.length,
+    state.leads.length,
+  ]);
+
   const toggleSelection = (leadId: string) => {
     setSelectedLeadIds((prev) =>
       prev.includes(leadId) ? prev.filter((id) => id !== leadId) : [...prev, leadId]
@@ -147,7 +219,7 @@ export function DiscoverBuyersPage({
   const handleCreateLead = () => {
     if (!newCompanyName.trim()) return;
     onAddNewLeadRecord({
-      legalName: `${newCompanyName.trim()} (Demo Manual Entry)`,
+      legalName: newCompanyName.trim(),
       country: newCountry.trim() || 'Egypt',
       regionOrCity: newCity.trim() || 'Main Port',
       buyerType: newBuyerType,
@@ -159,6 +231,116 @@ export function DiscoverBuyersPage({
     setAddOpen(false);
   };
 
+  const handleRunAiDiscovery = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (searchingAi) return;
+    setSearchingAi(true);
+    setAiError(null);
+    try {
+      const response = await discoverBuyersRequest({
+        query: aiQuery.trim() || filters.query.trim() || undefined,
+        country: filters.country,
+        regionOrCity: filters.regionOrCity.trim() || undefined,
+        product: filters.product,
+        variety: filters.variety,
+        buyerType: filters.buyerType,
+        targetMarket: filters.targetMarket,
+        dataScope,
+        limit: 5,
+      });
+      setAiSummary(response.searchSummary);
+      setAiProvenanceNote(response.provenanceNote);
+      setAiCandidates(response.candidates);
+      setAiSources(response.groundingSources ?? []);
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : locale === 'ar'
+            ? 'تعذر البحث الذكي عن مشترين حالياً.'
+            : 'AI buyer discovery is unavailable right now.'
+      );
+    } finally {
+      setSearchingAi(false);
+    }
+  };
+
+  const candidateKey = (c: DiscoveredBuyerCandidateItem) =>
+    `${c.legalName.toLowerCase()}::${c.country.toLowerCase()}`;
+
+  const isCandidateInDb = (c: DiscoveredBuyerCandidateItem) =>
+    Boolean(addedMap[candidateKey(c)]) ||
+    c.alreadyInDatabase ||
+    state.companies.some(
+      (existing) =>
+        existing.legalName.trim().toLowerCase() === c.legalName.trim().toLowerCase() &&
+        existing.registrationCountry.trim().toLowerCase() ===
+          c.country.trim().toLowerCase()
+    );
+
+  const handleAddDiscovered = async (
+    candidate: DiscoveredBuyerCandidateItem,
+    startDdAfter = false
+  ) => {
+    const key = candidateKey(candidate);
+    if (addingCandidateKey || isCandidateInDb(candidate)) return;
+    setAddingCandidateKey(key);
+    setAiError(null);
+    try {
+      if (onAddDiscoveredCandidate) {
+        const newLeadId = await onAddDiscoveredCandidate(candidate);
+        setAddedMap((prev) => ({ ...prev, [key]: newLeadId }));
+        if (startDdAfter && newLeadId) {
+          onStartDueDiligence(newLeadId);
+        }
+      } else {
+        onAddNewLeadRecord({
+          legalName: candidate.legalName,
+          country: candidate.country,
+          regionOrCity: candidate.regionOrCity,
+          buyerType: candidate.buyerType,
+          product: candidate.products[0] ?? 'Fresh Oranges',
+          variety: candidate.varieties[0] ?? 'Export Grade',
+          estimatedPurchasingPotentialUsd:
+            candidate.estimatedPurchasingPotentialUsd ?? 300000,
+        });
+        setAddedMap((prev) => ({ ...prev, [key]: 'added' }));
+      }
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to add discovered buyer candidate.'
+      );
+    } finally {
+      setAddingCandidateKey(null);
+    }
+  };
+
+  const handleAddAllNewCandidates = async () => {
+    const pending = aiCandidates.filter((c) => !isCandidateInDb(c));
+    if (pending.length === 0 || addingAll) return;
+    setAddingAll(true);
+    setAiError(null);
+    try {
+      for (const candidate of pending) {
+        const key = candidateKey(candidate);
+        if (onAddDiscoveredCandidate) {
+          const newLeadId = await onAddDiscoveredCandidate(candidate);
+          setAddedMap((prev) => ({ ...prev, [key]: newLeadId }));
+        }
+      }
+    } catch (err) {
+      setAiError(
+        err instanceof Error ? err.message : 'Unable to add some candidates.'
+      );
+    } finally {
+      setAddingAll(false);
+    }
+  };
+
+  const unaddedCount = aiCandidates.filter((c) => !isCandidateInDb(c)).length;
+
   return (
     <LeadModuleShell
       locale={locale}
@@ -168,6 +350,28 @@ export function DiscoverBuyersPage({
       onNavigate={onNavigate}
       actions={
         <>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={searchingAi}
+            onClick={() => void handleRunAiDiscovery()}
+            data-testid="ai-discover-buyers-header-btn"
+          >
+            {searchingAi ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" />
+            )}
+            <span>
+              {searchingAi
+                ? locale === 'ar'
+                  ? 'جارٍ البحث الذكي...'
+                  : 'Searching AI...'
+                : locale === 'ar'
+                  ? 'بحث ذكي عن مشترين جدد'
+                  : 'AI Discover Buyers'}
+            </span>
+          </Button>
           <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
             <PlusCircle className="h-3.5 w-3.5" />
             <span>{locale === 'ar' ? 'إضافة مشتري يدوياً' : 'Add Manual Buyer'}</span>
@@ -186,7 +390,7 @@ export function DiscoverBuyersPage({
             </span>
           </Button>
           <Button
-            variant="secondary"
+            variant="outline"
             size="sm"
             disabled={selectedLeadIds.length === 0}
             onClick={() => {
@@ -204,6 +408,282 @@ export function DiscoverBuyersPage({
         </>
       }
     >
+      {/* AI Net-New Buyer Discovery Search Card */}
+      <Card className="border-[#99F6E4] bg-[#F0FDFA]/50">
+        <CardHeader className="py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="flex items-center gap-2 text-sm text-[#0F2942]">
+              <Sparkles className="h-4 w-4 text-[#0D9488]" />
+              <span>
+                {locale === 'ar'
+                  ? 'البحث الذكي عن عملاء ومستوردين جدد'
+                  : 'AI Net-New Buyer Lead Discovery'}
+              </span>
+            </CardTitle>
+            <span className="text-[11px] text-[#475569]">
+              {locale === 'ar'
+                ? 'يمكنك أيضاً الطلب من المساعد الجانبي البحث عن مشترين وإضافتهم'
+                : 'Tip: You can also ask the right-hand AI Assistant to find and add new buyer leads'}
+            </span>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3 pt-0">
+          <form
+            onSubmit={(e) => void handleRunAiDiscovery(e)}
+            className="flex flex-col gap-2 sm:flex-row"
+          >
+            <Input
+              value={aiQuery}
+              onChange={(e) => setAiQuery(e.target.value)}
+              data-testid="ai-discover-query-input"
+              placeholder={
+                locale === 'ar'
+                  ? 'مثال: مستوردو ثوم وبصل طازج في هولندا وألمانيا، أو سلاسل سوبرماركت في الخليج...'
+                  : 'e.g., Fresh garlic & onion importers in Rotterdam or supermarkets in UAE...'
+              }
+              className="flex-1 bg-white"
+            />
+            <Button
+              type="submit"
+              variant="secondary"
+              size="sm"
+              disabled={searchingAi}
+              data-testid="ai-discover-run-btn"
+              className="whitespace-nowrap shrink-0 h-9 px-4"
+            >
+              {searchingAi ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Search className="h-3.5 w-3.5" />
+              )}
+              <span>
+                {searchingAi
+                  ? locale === 'ar'
+                    ? 'جارٍ البحث...'
+                    : 'Discovering...'
+                  : locale === 'ar'
+                    ? 'ابحث بالذكاء الاصطناعي'
+                    : 'Search New Leads'}
+              </span>
+            </Button>
+          </form>
+
+          {aiError && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]"
+            >
+              <span className="flex items-center gap-1.5">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                <span>{aiError}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setAiError(null)}
+                className="text-[#991B1B] hover:opacity-75"
+                aria-label="Dismiss error"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {aiCandidates.length > 0 && (
+            <div className="space-y-2.5 rounded-md border border-[#CBD5E1] bg-white p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-[#0F172A]">
+                    {aiSummary}
+                  </div>
+                  {aiProvenanceNote && (
+                    <div className="text-[11px] text-[#92400E]">
+                      {aiProvenanceNote}
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {unaddedCount > 0 && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={addingAll || Boolean(addingCandidateKey)}
+                      onClick={() => void handleAddAllNewCandidates()}
+                      data-testid="ai-discover-add-all-btn"
+                    >
+                      <PlusCircle className="h-3.5 w-3.5" />
+                      <span>
+                        {addingAll
+                          ? locale === 'ar'
+                            ? 'جارٍ الإضافة...'
+                            : 'Adding...'
+                          : locale === 'ar'
+                            ? `إضافة الكل (${unaddedCount})`
+                            : `Add All New (${unaddedCount})`}
+                      </span>
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setAiCandidates([]);
+                      setAiSummary(null);
+                      setAiSources([]);
+                    }}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                {aiCandidates.map((cand) => {
+                  const key = candidateKey(cand);
+                  const alreadyAdded = isCandidateInDb(cand);
+                  const isBusy = addingCandidateKey === key;
+
+                  return (
+                    <div
+                      key={key}
+                      data-testid={`ai-candidate-card-${cand.legalName}`}
+                      className="flex flex-col justify-between gap-2 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="font-semibold text-[#0F172A]">
+                            {cand.legalName}
+                          </div>
+                          <span className="shrink-0 rounded border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-medium text-[#92400E]">
+                            {locale === 'ar' ? 'مرشح غير موثق' : 'Unverified AI Lead'}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#475569]">
+                          {cand.regionOrCity}, {cand.country} ·{' '}
+                          {t.leadIntel.buyerCategories[cand.buyerType]} ·{' '}
+                          <span className="font-mono tabular-nums">
+                            {cand.estimatedPurchasingPotentialUsd
+                              ? formatCurrencyValue(
+                                  cand.estimatedPurchasingPotentialUsd,
+                                  currency
+                                )
+                              : 'Unknown'}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#0F2942]">
+                          {cand.products.join(', ')}
+                        </div>
+                        <p className="text-[11px] text-[#475569] leading-relaxed">
+                          {cand.rationale}
+                        </p>
+                        {(cand.website || cand.sourceUrl) && (
+                          <div className="flex flex-wrap items-center gap-3 pt-0.5 text-[11px]">
+                            {cand.website && (
+                              <a
+                                href={cand.website}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[#0D9488] hover:underline"
+                              >
+                                <span>{locale === 'ar' ? 'الموقع' : 'Website'}</span>
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                            {cand.sourceUrl && (
+                              <a
+                                href={cand.sourceUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[#0F2942] hover:underline"
+                              >
+                                <span>{locale === 'ar' ? 'المصدر' : 'Source'}</span>
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {alreadyAdded ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0D9488]">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>
+                              {locale === 'ar'
+                                ? 'مضاف إلى قاعدة العملاء'
+                                : 'Added to Leads'}
+                            </span>
+                          </span>
+                        ) : (
+                          <>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isBusy || addingAll}
+                              onClick={() => void handleAddDiscovered(cand, false)}
+                              className="h-7 bg-white px-2.5 text-[11px]"
+                            >
+                              <PlusCircle className="h-3 w-3" />
+                              <span>
+                                {isBusy
+                                  ? locale === 'ar'
+                                    ? 'جارٍ الحفظ...'
+                                    : 'Adding...'
+                                  : locale === 'ar'
+                                    ? 'إضافة للعملاء'
+                                    : 'Add to Leads'}
+                              </span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={isBusy || addingAll}
+                              onClick={() => void handleAddDiscovered(cand, true)}
+                              className="h-7 px-2.5 text-[11px]"
+                            >
+                              <ShieldAlert className="h-3 w-3" />
+                              <span>
+                                {locale === 'ar'
+                                  ? 'إضافة وبدء الفحص'
+                                  : 'Add & Start DD'}
+                              </span>
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {aiSources.length > 0 && (
+                <div className="border-t border-[#E2E8F0] pt-2 text-[11px] text-[#64748B]">
+                  <span className="font-semibold text-[#334155]">
+                    {locale === 'ar' ? 'مصادر الويب: ' : 'Grounded web sources: '}
+                  </span>
+                  {aiSources.slice(0, 5).map((src, idx) => (
+                    <span key={`${src.uri}-${idx}`}>
+                      {idx > 0 ? ' · ' : ''}
+                      <a
+                        href={src.uri}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[#0D9488] hover:underline"
+                      >
+                        {src.title}
+                      </a>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Comprehensive 11-Criteria Search Panel */}
       <Card>
         <CardHeader className="py-3.5">
@@ -386,7 +866,7 @@ export function DiscoverBuyersPage({
           <div className="flex items-center text-xs text-[#64748B] tabular-nums">
             {locale === 'ar'
               ? `${results.length} نتائج عرض متاحة`
-              : `${results.length} demo candidate records`}
+              : `${results.length} candidate buyer records`}
           </div>
         </CardContent>
       </Card>
@@ -403,8 +883,8 @@ export function DiscoverBuyersPage({
               }
               description={
                 locale === 'ar'
-                  ? 'عدّل معايير البحث أو أضف مشترياً يدوياً لتجربة سير العمل.'
-                  : 'Adjust filter criteria or add a manual buyer record.'
+                  ? 'عدّل معايير البحث أو استخدم البحث الذكي أعلاه لاكتشاف مشترين جدد.'
+                  : 'Adjust filter criteria, run AI buyer discovery above, or add a manual buyer record.'
               }
               actionLabel={t.common.reset}
               onAction={() => setFilters(DEFAULT_FILTERS)}
@@ -560,11 +1040,11 @@ export function DiscoverBuyersPage({
       {/* Add Manual Buyer Record Dialog */}
       <ConfirmDialog
         open={addOpen}
-        title={locale === 'ar' ? 'إضافة سجل مشترٍ جديد (يدوي)' : 'Add Manual Buyer Record (Demo)'}
+        title={locale === 'ar' ? 'إضافة سجل مشترٍ جديد (يدوي)' : 'Add Manual Buyer Record'}
         description={
           locale === 'ar'
             ? 'أضف شركة مستوردة جديدة إلى قاعدة العملاء المحتملين لبدء البحث والفحص.'
-            : 'Registers an unverified manual entry in the demonstration lead database.'
+            : 'Registers an unverified manual entry in the lead database.'
         }
         confirmLabel={t.common.save}
         cancelLabel={t.common.cancel}
