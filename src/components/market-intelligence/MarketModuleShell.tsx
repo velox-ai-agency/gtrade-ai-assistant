@@ -59,18 +59,18 @@ export function MarketProvenanceTag({
   const t = getTranslations(locale);
   const label = t.marketIntel.provenance[provenance];
   const colorMap: Record<MarketDataProvenance, string> = {
-    official_statistic: 'text-[#065F46]',
-    actual_transaction: 'text-[#0F2942]',
-    published_market_price: 'text-[#0369A1]',
-    official_regulation: 'text-[#065F46]',
-    commercial_buyer_requirement: 'text-[#92400E]',
-    third_party_estimate: 'text-[#B45309]',
-    indicative_benchmark: 'text-[#475569]',
-    ai_generated_estimate: 'text-[#4338CA]',
+    official_statistic: 'text-[var(--status-verified-fg)]',
+    actual_transaction: 'text-[var(--primary)]',
+    published_market_price: 'text-[var(--text-secondary)]',
+    official_regulation: 'text-[var(--status-verified-fg)]',
+    commercial_buyer_requirement: 'text-[var(--status-review-fg)]',
+    third_party_estimate: 'text-[var(--status-review-fg)]',
+    indicative_benchmark: 'text-[var(--text-muted)]',
+    ai_generated_estimate: 'text-[var(--primary)]',
   };
   return (
-    <span className={cn('text-[11px] font-medium whitespace-nowrap', colorMap[provenance])}>
-      [{label}]
+    <span className={cn('type-caption font-medium whitespace-nowrap', colorMap[provenance])}>
+      {label}
     </span>
   );
 }
@@ -85,9 +85,9 @@ export function VerificationTag({
   const t = getTranslations(locale);
   const label = t.marketIntel.verification[state];
   const styleMap: Record<VerificationState, string> = {
-    verified: 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]',
-    unverified: 'border-[#CBD5E1] bg-[#F8FAFC] text-[#475569]',
-    outdated_review_due: 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]',
+    verified: 'text-[var(--status-verified-fg)]',
+    unverified: 'text-[var(--status-unknown-fg)]',
+    outdated_review_due: 'text-[var(--status-review-fg)]',
   };
   const Icon =
     state === 'verified'
@@ -99,11 +99,11 @@ export function VerificationTag({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap',
+        'inline-flex items-center gap-1 type-caption font-medium whitespace-nowrap',
         styleMap[state]
       )}
     >
-      <Icon className="h-3 w-3 shrink-0" />
+      <Icon className="h-3.5 w-3.5 shrink-0" />
       <span>{label}</span>
     </span>
   );
@@ -119,15 +119,15 @@ export function AttractivenessTierTag({
   const t = getTranslations(locale);
   const label = t.marketIntel.attractiveness[tier];
   const styleMap: Record<OpportunityAttractivenessTier, string> = {
-    tier_a: 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]',
-    tier_b: 'border-[#BAE6FD] bg-[#F0F9FF] text-[#0369A1]',
-    tier_c: 'border-[#CBD5E1] bg-[#F8FAFC] text-[#475569]',
-    blocked_incomplete: 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]',
+    tier_a: 'text-[var(--status-verified-fg)]',
+    tier_b: 'text-[var(--primary)]',
+    tier_c: 'text-[var(--text-muted)]',
+    blocked_incomplete: 'text-[var(--status-review-fg)]',
   };
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap',
+        'inline-flex items-center gap-1 type-caption font-semibold whitespace-nowrap',
         styleMap[tier]
       )}
     >
@@ -160,28 +160,31 @@ export function MarketModuleShell({
   const t = getTranslations(locale);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[#0D9488]">
-            <span>{t.modules.markets_pricing.title}</span>
-            <span>·</span>
-            <span className="text-[#64748B]">
-              {locale === 'ar'
-                ? `منشأ التصدير الأساسي: ${originName}`
-                : `Configured Export Origin: ${originName}`}
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 type-caption">
+            <span className="font-medium text-[var(--primary)]">
+              {t.modules.markets_pricing.title}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span title={t.marketIntel.demoDataBanner} className="inline-flex items-center gap-1">
+              <Info className="h-3 w-3 text-[var(--text-muted)]" />
+              <span>
+                {locale === 'ar'
+                  ? `منشأ التصدير الأساسي: ${originName}`
+                  : `Export Origin: ${originName}`}
+              </span>
             </span>
           </div>
-          <h1 className="mt-0.5 font-display text-xl font-bold tracking-tight text-[#0F172A]">
-            {title}
-          </h1>
-          <p className="mt-1 max-w-3xl text-xs text-[#64748B]">{subtitle}</p>
+          <h1 className="mt-1 type-page-title truncate">{title}</h1>
+          <p className="mt-0.5 max-w-3xl type-caption">{subtitle}</p>
         </div>
 
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
       </div>
 
-      <div className="no-print overflow-x-auto border-b border-[#E2E8F0]">
+      <div className="no-print overflow-x-auto border-b border-[var(--border-subtle)]">
         <div className="flex min-w-max items-center gap-1">
           {MARKET_SUBMENU_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -195,16 +198,16 @@ export function MarketModuleShell({
                 type="button"
                 onClick={() => onNavigate(tab.id)}
                 className={cn(
-                  'inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors shrink-0',
+                  'inline-flex items-center gap-1.5 border-b-2 px-3 py-2 type-caption whitespace-nowrap transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]',
                   active
-                    ? 'border-[#0F2942] font-semibold text-[#0F172A]'
-                    : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+                    ? 'border-[var(--primary)] font-semibold text-[var(--text-primary)]'
+                    : 'border-transparent font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 )}
               >
                 <Icon
                   className={cn(
                     'h-3.5 w-3.5 shrink-0',
-                    active ? 'text-[#0D9488]' : 'text-[#94A3B8]'
+                    active ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'
                   )}
                 />
                 <span>{label}</span>
@@ -212,11 +215,6 @@ export function MarketModuleShell({
             );
           })}
         </div>
-      </div>
-
-      <div className="no-print flex items-start gap-2.5 rounded-md border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2.5 text-[11px] text-[#475569]">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9488]" />
-        <span>{t.marketIntel.demoDataBanner}</span>
       </div>
 
       {children}

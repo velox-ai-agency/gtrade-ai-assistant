@@ -56,52 +56,53 @@ export function OrderStatusBreakdown({
               data={chartData}
               margin={{ top: 4, right: 8, left: -16, bottom: 0 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 10, fill: '#64748B' }}
-                axisLine={{ stroke: '#E2E8F0' }}
+                tick={{ fontSize: 10, fill: 'var(--text-muted)' }}
+                axisLine={{ stroke: 'var(--border-subtle)' }}
                 tickLine={false}
               />
               <YAxis
-                tick={{ fontSize: 10, fill: '#64748B' }}
+                tick={{ fontSize: 10, fill: 'var(--text-muted)' }}
                 axisLine={false}
                 tickLine={false}
                 allowDecimals={false}
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#E2E8F0',
-                  borderRadius: '6px',
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                  borderRadius: '8px',
                   fontSize: '12px',
                 }}
               />
               <Bar
                 dataKey="count"
                 name={t.dashboard.charts.orderCount}
-                fill="#0D9488"
-                radius={[3, 3, 0, 0]}
+                fill="var(--primary)"
+                radius={[4, 4, 0, 0]}
                 barSize={24}
               />
             </BarChart>
           </ResponsiveContainer>
         </div>
 
-        <div className="divide-y divide-[#E2E8F0] border-t border-[#E2E8F0] text-xs">
+        <div className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] type-caption">
           {data.map((item) => (
             <div
               key={item.status}
               className="flex items-center justify-between py-2"
             >
-              <span className="font-medium text-[#334155]">
+              <span className="font-medium text-[var(--text-secondary)]">
                 {t.dashboard.statuses[item.status]}
               </span>
               <div className="flex items-center gap-4 font-mono tabular-nums">
-                <span className="text-[#0F172A] font-semibold">
+                <span className="text-[var(--text-primary)] font-semibold">
                   {item.count}
                 </span>
-                <span className="w-24 text-end text-[#64748B]">
+                <span className="w-24 text-end text-[var(--text-muted)]">
                   {formatCurrencyValue(item.valueUsd, currency, true)}
                 </span>
               </div>

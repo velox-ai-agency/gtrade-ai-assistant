@@ -36,7 +36,10 @@ import {
 } from '../../types/hermes';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { FormField } from '../ui/form-field';
 import { Input } from '../ui/input';
+import { Select } from '../ui/select';
+import { StatusBadge } from '../ui/status-badge';
 import { ConfirmedProfileWorkspace } from './ConfirmedProfileWorkspace';
 
 interface CompanyProfileOnboardingPageProps {
@@ -437,16 +440,12 @@ export function CompanyProfileOnboardingPage({
   if (loading && !activeProfile && profiles.length === 0) {
     return (
       <div className="space-y-6">
-        <div className="border-b border-[#E2E8F0] pb-4">
-          <h1 className="font-display text-xl font-bold text-[#0F172A] sm:text-2xl">
-            {copy.pageTitle}
-          </h1>
-          <p className="mt-1 text-xs text-[#64748B]">{copy.pageSubtitle}</p>
+        <div className="border-b border-[var(--border-subtle)] pb-4">
+          <h1 className="type-page-title">{copy.pageTitle}</h1>
+          <p className="mt-1 type-caption">{copy.pageSubtitle}</p>
         </div>
         <Card>
-          <CardContent className="p-8 text-xs text-[#64748B]">
-            {t.common.loading}
-          </CardContent>
+          <CardContent className="p-8 type-caption">{t.common.loading}</CardContent>
         </Card>
       </div>
     );
@@ -456,32 +455,28 @@ export function CompanyProfileOnboardingPage({
   if (!activeProfile) {
     return (
       <div className="space-y-6">
-        <div className="flex flex-col gap-4 border-b border-[#E2E8F0] pb-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h1 className="font-display text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
-              {copy.pageTitle}
-            </h1>
-            <p className="mt-1 text-xs text-[#64748B]">{copy.pageSubtitle}</p>
+            <h1 className="type-page-title">{copy.pageTitle}</h1>
+            <p className="mt-1 type-caption">{copy.pageSubtitle}</p>
           </div>
         </div>
 
         <Card>
           <CardContent className="p-8 sm:p-10">
             <div className="max-w-xl space-y-5">
-              <div className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F2942]">
+              <div className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--primary)]">
                 <Building2 className="h-5 w-5" />
               </div>
 
               <div className="space-y-2">
-                <h2 className="font-display text-lg font-bold text-[#0F172A]">
-                  {copy.emptyTitle}
-                </h2>
-                <p className="text-xs leading-relaxed text-[#475569]">
+                <h2 className="type-section-title">{copy.emptyTitle}</h2>
+                <p className="type-body text-[var(--text-secondary)]">
                   {copy.emptyDescription}
                 </p>
               </div>
 
-              <div className="border-t border-[#E2E8F0] pt-4 text-xs text-[#64748B]">
+              <div className="border-t border-[var(--border-subtle)] pt-4 type-caption">
                 {copy.fields.companyName} · {copy.fields.country} ·{' '}
                 {copy.fields.businessActivity} · {copy.fields.mainProducts} ·{' '}
                 {copy.fields.targetMarkets}
@@ -490,7 +485,7 @@ export function CompanyProfileOnboardingPage({
               {serverError && (
                 <div
                   role="alert"
-                  className="flex items-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]"
+                  className="flex items-center gap-2 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2 type-caption text-[var(--status-critical-fg)]"
                 >
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span>{serverError}</span>
@@ -499,7 +494,7 @@ export function CompanyProfileOnboardingPage({
 
               <div>
                 <Button
-                  variant="secondary"
+                  variant="primary"
                   onClick={() => void onStartEmptyDraft()}
                   disabled={saving}
                   data-testid="start-company-profile-btn"
@@ -532,12 +527,12 @@ export function CompanyProfileOnboardingPage({
     if (field === 'mainProducts') {
       const f = activeProfile.mainProducts;
       if (f.status === 'unanswered') {
-        return <span className="text-[#94A3B8]">{copy.unansweredLabel}</span>;
+        return <span className="text-[var(--text-muted)]">{copy.unansweredLabel}</span>;
       }
       if (f.status === 'unknown') {
         return (
           <span
-            className="inline-flex items-center gap-1.5 font-medium text-[#B45309]"
+            className="inline-flex items-center gap-1.5 font-medium text-[var(--status-review-fg)]"
             data-testid={`field-status-${field}`}
             data-answer-status="unknown"
           >
@@ -547,12 +542,12 @@ export function CompanyProfileOnboardingPage({
         );
       }
       return (
-        <ul className="space-y-1 text-[#0F172A]" data-answer-status="answered">
+        <ul className="space-y-1 text-[var(--text-primary)]" data-answer-status="answered">
           {f.items.map((item) => (
-            <li key={item.id} className="text-xs">
-              <span className="font-semibold">{item.name}</span>
+            <li key={item.id} className="type-caption">
+              <span className="font-semibold text-[var(--text-primary)]">{item.name}</span>
               {item.description ? (
-                <span className="text-[#475569]"> — {item.description}</span>
+                <span className="text-[var(--text-secondary)]"> — {item.description}</span>
               ) : null}
             </li>
           ))}
@@ -563,12 +558,12 @@ export function CompanyProfileOnboardingPage({
     if (field === 'targetMarkets') {
       const f = activeProfile.targetMarkets;
       if (f.status === 'unanswered') {
-        return <span className="text-[#94A3B8]">{copy.unansweredLabel}</span>;
+        return <span className="text-[var(--text-muted)]">{copy.unansweredLabel}</span>;
       }
       if (f.status === 'unknown') {
         return (
           <span
-            className="inline-flex items-center gap-1.5 font-medium text-[#B45309]"
+            className="inline-flex items-center gap-1.5 font-medium text-[var(--status-review-fg)]"
             data-testid={`field-status-${field}`}
             data-answer-status="unknown"
           >
@@ -578,7 +573,7 @@ export function CompanyProfileOnboardingPage({
         );
       }
       return (
-        <span className="font-semibold text-[#0F172A]" data-answer-status="answered">
+        <span className="font-semibold text-[var(--text-primary)]" data-answer-status="answered">
           {f.items.join(', ')}
         </span>
       );
@@ -586,12 +581,12 @@ export function CompanyProfileOnboardingPage({
 
     const strField = activeProfile[field];
     if (strField.status === 'unanswered') {
-      return <span className="text-[#94A3B8]">{copy.unansweredLabel}</span>;
+      return <span className="text-[var(--text-muted)]">{copy.unansweredLabel}</span>;
     }
     if (strField.status === 'unknown') {
       return (
         <span
-          className="inline-flex items-center gap-1.5 font-medium text-[#B45309]"
+          className="inline-flex items-center gap-1.5 font-medium text-[var(--status-review-fg)]"
           data-testid={`field-status-${field}`}
           data-answer-status="unknown"
         >
@@ -601,7 +596,7 @@ export function CompanyProfileOnboardingPage({
       );
     }
     return (
-      <span className="font-semibold text-[#0F172A]" data-answer-status="answered">
+      <span className="font-semibold text-[var(--text-primary)]" data-answer-status="answered">
         {strField.value}
       </span>
     );
@@ -610,31 +605,21 @@ export function CompanyProfileOnboardingPage({
   return (
     <div className="space-y-6">
       {/* Header & Profile Controls */}
-      <div className="flex flex-col gap-4 border-b border-[#E2E8F0] pb-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
-            <span
-              className={`inline-flex items-center gap-1 font-semibold ${
-                activeProfile.status === 'confirmed'
-                  ? 'text-[#0D9488]'
-                  : 'text-[#B45309]'
-              }`}
-              data-testid="company-profile-status"
-            >
-              {activeProfile.status === 'confirmed' ? (
-                <CheckCircle2 className="h-3.5 w-3.5" />
-              ) : (
-                <Clock className="h-3.5 w-3.5" />
-              )}
-              <span>
-                {copy.statusLabel}:{' '}
-                {activeProfile.status === 'confirmed'
-                  ? copy.statusConfirmed
-                  : copy.statusDraft}
-              </span>
+          <div className="flex flex-wrap items-center gap-2 type-caption">
+            <span data-testid="company-profile-status">
+              <StatusBadge
+                status={activeProfile.status === 'confirmed' ? 'verified' : 'review'}
+                label={`${copy.statusLabel}: ${
+                  activeProfile.status === 'confirmed'
+                    ? copy.statusConfirmed
+                    : copy.statusDraft
+                }`}
+              />
             </span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums text-[#0F172A]">
+            <span className="font-mono tabular-nums font-semibold text-[var(--text-primary)]">
               {completedCount}/5
             </span>
             {profiles.length > 1 && (
@@ -647,19 +632,17 @@ export function CompanyProfileOnboardingPage({
               </>
             )}
           </div>
-          <h1 className="mt-1 font-display text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
-            {displayProfileTitle}
-          </h1>
-          <p className="mt-0.5 text-xs text-[#64748B]">{copy.pageSubtitle}</p>
+          <h1 className="mt-1 type-page-title">{displayProfileTitle}</h1>
+          <p className="mt-0.5 type-caption">{copy.pageSubtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {profiles.length > 1 && (
-            <select
+            <Select
               aria-label={copy.savedProfilesLabel}
               value={activeProfile.id}
               onChange={(e) => void onSelectProfile(e.target.value)}
-              className="h-8 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-xs text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F2942]"
+              className="w-auto min-w-[200px]"
             >
               {profiles.map((p) => {
                 const label =
@@ -672,11 +655,11 @@ export function CompanyProfileOnboardingPage({
                   </option>
                 );
               })}
-            </select>
+            </Select>
           )}
 
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={() => void onStartEmptyDraft()}
             disabled={saving}
@@ -688,7 +671,7 @@ export function CompanyProfileOnboardingPage({
           {confirmingDeleteId === activeProfile.id ? (
             <div className="inline-flex items-center gap-1.5">
               <Button
-                variant="outline"
+                variant="danger"
                 size="sm"
                 onClick={async () => {
                   const targetId = activeProfile.id;
@@ -696,7 +679,6 @@ export function CompanyProfileOnboardingPage({
                   await onDeleteProfile(targetId);
                 }}
                 disabled={saving}
-                className="border-[#FCA5A5] text-[#B91C1C] hover:bg-[#FEF2F2]"
               >
                 <span>{copy.confirmDeleteButton}</span>
               </Button>
@@ -734,493 +716,178 @@ export function CompanyProfileOnboardingPage({
           onCancelStagedEdit={onCancelStagedEdit}
         />
       ) : (
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        {/* Left: Strictly One Focused Question At A Time (or Review) */}
-        <Card className="lg:col-span-7">
-          <CardHeader className="border-b border-[#E2E8F0]">
-            <div className="flex items-center justify-between gap-2 text-xs text-[#64748B]">
-              <span className="font-mono tabular-nums font-semibold text-[#0D9488]">
-                {currentStep === 'review'
-                  ? '5 / 5'
-                  : copy.questionOfTotal
-                      .replace('{current}', String(stepIndex + 1))
-                      .replace('{total}', String(ONBOARDING_QUESTION_STEPS.length))}
-              </span>
-              <div className="flex items-center gap-2">
-                {saving && <span className="text-[#64748B]">{copy.saving}</span>}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={!canRequestHint || stepHintLoading}
-                  onClick={() => void handleRequestStepHint()}
-                  data-testid="profile-start-hint-btn"
-                  className="h-7 px-2 text-[11px]"
-                >
-                  <Sparkles className="h-3 w-3 text-[#0D9488]" />
-                  <span>
-                    {stepHintLoading
-                      ? assistantCopy.screenHintLoading
-                      : assistantCopy.screenHintButton}
-                  </span>
-                </Button>
-              </div>
-            </div>
-            <CardTitle className="mt-1 text-base sm:text-lg" data-testid="active-question-title">
-              {copy.questions[currentStep].prompt}
-            </CardTitle>
-            <CardDescription>{copy.questions[currentStep].helper}</CardDescription>
-          </CardHeader>
-
-          <CardContent className="p-5 sm:p-6 space-y-5">
-            {stepHintText && (
-              <div
-                data-testid="profile-start-hint-card"
-                className="rounded-md border border-[#99F6E4] bg-[#F0FDFA] px-3 py-2.5 text-xs text-[#0F2942] space-y-1"
-              >
-                <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wide text-[#0D9488]">
-                  <span>{assistantCopy.aiSuggestionLabel}</span>
-                  {stepHintIsPartial && (
-                    <span className="text-[#B45309]">
-                      {assistantCopy.partialAnswerBadge}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+          {/* Left: Strictly One Focused Question At A Time (or Review) */}
+          <Card className="lg:col-span-7">
+            <CardHeader className="border-b border-[var(--border-subtle)]">
+              <div className="flex items-center justify-between gap-2 type-caption">
+                <span className="font-mono tabular-nums font-semibold text-[var(--primary)]">
+                  {currentStep === 'review'
+                    ? '5 / 5'
+                    : copy.questionOfTotal
+                        .replace('{current}', String(stepIndex + 1))
+                        .replace('{total}', String(ONBOARDING_QUESTION_STEPS.length))}
+                </span>
+                <div className="flex items-center gap-2">
+                  {saving && <span className="text-[var(--text-muted)]">{copy.saving}</span>}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={!canRequestHint || stepHintLoading}
+                    onClick={() => void handleRequestStepHint()}
+                    data-testid="profile-start-hint-btn"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" />
+                    <span>
+                      {stepHintLoading
+                        ? assistantCopy.screenHintLoading
+                        : assistantCopy.screenHintButton}
                     </span>
-                  )}
-                </div>
-                <p className="whitespace-pre-wrap leading-relaxed">{stepHintText}</p>
-              </div>
-            )}
-
-            {stepHintError && (
-              <div
-                role="alert"
-                className="flex items-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]"
-              >
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>{stepHintError}</span>
-              </div>
-            )}
-
-            {serverError && (
-              <div
-                role="alert"
-                className="flex items-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]"
-              >
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>{serverError}</span>
-              </div>
-            )}
-
-            {validationError && (
-              <div
-                role="alert"
-                data-testid="onboarding-validation-error"
-                className="flex items-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]"
-              >
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>{validationError}</span>
-              </div>
-            )}
-
-            {/* Question 1: Company Name */}
-            {currentStep === 'companyName' && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleSaveTextAnswer('companyName');
-                }}
-                className="space-y-4"
-              >
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="onboarding-company-name"
-                    className="block text-xs font-semibold text-[#0F172A]"
-                  >
-                    {copy.fields.companyName}
-                  </label>
-                  <Input
-                    id="onboarding-company-name"
-                    data-testid="question-input-companyName"
-                    value={textInput}
-                    onChange={(e) => {
-                      setTextInput(e.target.value);
-                      if (validationError) setValidationError(null);
-                    }}
-                    placeholder={copy.questions.companyName.placeholder}
-                    autoFocus
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                  <Button
-                    type="submit"
-                    variant="secondary"
-                    disabled={saving}
-                    data-testid="submit-answer-btn"
-                  >
-                    <span>{saving ? copy.saving : copy.saveAndContinue}</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={saving}
-                    onClick={() => void handleMarkUnknown('companyName')}
-                    data-testid="dont-know-btn"
-                  >
-                    <HelpCircle className="h-3.5 w-3.5" />
-                    <span>{copy.dontKnowYet}</span>
                   </Button>
                 </div>
-              </form>
-            )}
+              </div>
+              <CardTitle className="mt-1 type-section-title" data-testid="active-question-title">
+                {copy.questions[currentStep].prompt}
+              </CardTitle>
+              <CardDescription>{copy.questions[currentStep].helper}</CardDescription>
+            </CardHeader>
 
-            {/* Question 2: Country */}
-            {currentStep === 'country' && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleSaveTextAnswer('country');
-                }}
-                className="space-y-4"
-              >
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="onboarding-country"
-                    className="block text-xs font-semibold text-[#0F172A]"
-                  >
-                    {copy.fields.country}
-                  </label>
-                  <Input
-                    id="onboarding-country"
-                    data-testid="question-input-country"
-                    value={textInput}
-                    onChange={(e) => {
-                      setTextInput(e.target.value);
-                      if (validationError) setValidationError(null);
-                    }}
-                    placeholder={copy.questions.country.placeholder}
-                    autoFocus
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <Button
-                      type="submit"
-                      variant="secondary"
-                      disabled={saving}
-                      data-testid="submit-answer-btn"
-                    >
-                      <span>{saving ? copy.saving : copy.saveAndContinue}</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={saving}
-                      onClick={() => void handleMarkUnknown('country')}
-                      data-testid="dont-know-btn"
-                    >
-                      <HelpCircle className="h-3.5 w-3.5" />
-                      <span>{copy.dontKnowYet}</span>
-                    </Button>
-                  </div>
-
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={saving}
-                    onClick={() =>
-                      void handleJumpToStep(getPreviousStepBefore('country'))
-                    }
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
-                    <span>{copy.previousQuestion}</span>
-                  </Button>
-                </div>
-              </form>
-            )}
-
-            {/* Question 3: Business Activity */}
-            {currentStep === 'businessActivity' && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleSaveTextAnswer('businessActivity');
-                }}
-                className="space-y-4"
-              >
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="onboarding-business-activity"
-                    className="block text-xs font-semibold text-[#0F172A]"
-                  >
-                    {copy.fields.businessActivity}
-                  </label>
-                  <Input
-                    id="onboarding-business-activity"
-                    data-testid="question-input-businessActivity"
-                    value={textInput}
-                    onChange={(e) => {
-                      setTextInput(e.target.value);
-                      if (validationError) setValidationError(null);
-                    }}
-                    placeholder={copy.questions.businessActivity.placeholder}
-                    autoFocus
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="text-[11px] text-[#64748B]">
-                    {copy.activitySuggestionsLabel}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {copy.activitySuggestions.map((optionLabel) => (
-                      <button
-                        key={optionLabel}
-                        type="button"
-                        onClick={() => {
-                          setTextInput(optionLabel);
-                          if (validationError) setValidationError(null);
-                        }}
-                        className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-[#F1F5F9] whitespace-nowrap"
-                      >
-                        {optionLabel}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <Button
-                      type="submit"
-                      variant="secondary"
-                      disabled={saving}
-                      data-testid="submit-answer-btn"
-                    >
-                      <span>{saving ? copy.saving : copy.saveAndContinue}</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={saving}
-                      onClick={() => void handleMarkUnknown('businessActivity')}
-                      data-testid="dont-know-btn"
-                    >
-                      <HelpCircle className="h-3.5 w-3.5" />
-                      <span>{copy.dontKnowYet}</span>
-                    </Button>
-                  </div>
-
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={saving}
-                    onClick={() =>
-                      void handleJumpToStep(getPreviousStepBefore('businessActivity'))
-                    }
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
-                    <span>{copy.previousQuestion}</span>
-                  </Button>
-                </div>
-              </form>
-            )}
-
-            {/* Question 4: Main Products with Short Descriptions */}
-            {currentStep === 'mainProducts' && (
-              <div className="space-y-4">
-                {draftProducts.length > 0 && (
-                  <div className="divide-y divide-[#E2E8F0] border-t border-b border-[#E2E8F0]">
-                    {draftProducts.map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex items-start justify-between gap-3 py-2.5 text-xs"
-                      >
-                        <div>
-                          <div className="font-semibold text-[#0F172A]">
-                            {item.name}
-                          </div>
-                          {item.description && (
-                            <div className="mt-0.5 text-[#475569]">
-                              {item.description}
-                            </div>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraftProducts((prev) =>
-                              prev.filter((p) => p.id !== item.id)
-                            )
-                          }
-                          className="text-[11px] font-medium text-[#64748B] hover:text-[#B91C1C]"
-                        >
-                          {copy.removeItem}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="onboarding-product-name"
-                      className="block text-xs font-semibold text-[#0F172A]"
-                    >
-                      {copy.productNameLabel}
-                    </label>
-                    <Input
-                      id="onboarding-product-name"
-                      data-testid="question-input-mainProducts-name"
-                      value={productNameInput}
-                      onChange={(e) => {
-                        setProductNameInput(e.target.value);
-                        if (validationError) setValidationError(null);
-                      }}
-                      placeholder={copy.productNamePlaceholder}
-                      autoFocus
+            <CardContent className="p-5 sm:p-6 space-y-5">
+              {stepHintText && (
+                <div
+                  data-testid="profile-start-hint-card"
+                  className="rounded-[var(--radius-base)] border border-[var(--primary-tint-border)] bg-[var(--primary-tint)] p-3 space-y-1.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <StatusBadge
+                      status="suggestion"
+                      label={assistantCopy.aiSuggestionLabel}
                     />
+                    {stepHintIsPartial && (
+                      <StatusBadge
+                        status="review"
+                        label={assistantCopy.partialAnswerBadge}
+                      />
+                    )}
                   </div>
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="onboarding-product-desc"
-                      className="block text-xs font-semibold text-[#0F172A]"
-                    >
-                      {copy.productDescLabel}
-                    </label>
-                    <Input
-                      id="onboarding-product-desc"
-                      data-testid="question-input-mainProducts-desc"
-                      value={productDescInput}
-                      onChange={(e) => setProductDescInput(e.target.value)}
-                      placeholder={copy.productDescPlaceholder}
-                    />
-                  </div>
+                  <p className="type-caption text-[var(--text-primary)] whitespace-pre-wrap leading-relaxed">
+                    {stepHintText}
+                  </p>
                 </div>
+              )}
 
-                <div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleAddProductItem}
-                    disabled={saving}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>{copy.addProductButton}</span>
-                  </Button>
+              {stepHintError && (
+                <div
+                  role="alert"
+                  className="flex items-center gap-2 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2 type-caption text-[var(--status-critical-fg)]"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{stepHintError}</span>
                 </div>
+              )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#E2E8F0] pt-4">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      disabled={saving}
-                      onClick={() => void handleSaveProductsStep()}
-                      data-testid="submit-answer-btn"
-                    >
-                      <span>{saving ? copy.saving : copy.saveAndContinue}</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={saving}
-                      onClick={() => void handleMarkUnknown('mainProducts')}
-                      data-testid="dont-know-btn"
-                    >
-                      <HelpCircle className="h-3.5 w-3.5" />
-                      <span>{copy.dontKnowYet}</span>
-                    </Button>
-                  </div>
-
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={saving}
-                    onClick={() =>
-                      void handleJumpToStep(getPreviousStepBefore('mainProducts'))
-                    }
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
-                    <span>{copy.previousQuestion}</span>
-                  </Button>
+              {serverError && (
+                <div
+                  role="alert"
+                  className="flex items-center gap-2 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2 type-caption text-[var(--status-critical-fg)]"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{serverError}</span>
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Question 5: Target Countries or Regions */}
-            {currentStep === 'targetMarkets' && (
-              <div className="space-y-4">
-                {draftMarkets.length > 0 && (
-                  <div className="divide-y divide-[#E2E8F0] border-t border-b border-[#E2E8F0]">
-                    {draftMarkets.map((mkt) => (
-                      <div
-                        key={mkt}
-                        className="flex items-center justify-between gap-3 py-2 text-xs"
-                      >
-                        <span className="font-semibold text-[#0F172A]">{mkt}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraftMarkets((prev) => prev.filter((m) => m !== mkt))
-                          }
-                          className="text-[11px] font-medium text-[#64748B] hover:text-[#B91C1C]"
-                        >
-                          {copy.removeItem}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+              {validationError && (
+                <div
+                  role="alert"
+                  data-testid="onboarding-validation-error"
+                  className="flex items-center gap-2 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2 type-caption text-[var(--status-critical-fg)]"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{validationError}</span>
+                </div>
+              )}
 
+              {/* Question 1: Company Name */}
+              {currentStep === 'companyName' && (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    void handleSaveMarketsStep();
+                    void handleSaveTextAnswer('companyName');
                   }}
                   className="space-y-4"
                 >
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="onboarding-target-markets"
-                      className="block text-xs font-semibold text-[#0F172A]"
-                    >
-                      {copy.marketInputLabel}
-                    </label>
-                    <div className="flex gap-2">
-                      <Input
-                        id="onboarding-target-markets"
-                        data-testid="question-input-targetMarkets"
-                        value={marketInput}
-                        onChange={(e) => {
-                          setMarketInput(e.target.value);
-                          if (validationError) setValidationError(null);
-                        }}
-                        placeholder={copy.marketInputPlaceholder}
-                        autoFocus
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={handleAddMarketItem}
-                        disabled={saving}
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>{copy.addMarketButton}</span>
-                      </Button>
-                    </div>
-                  </div>
+                  <FormField
+                    id="onboarding-company-name"
+                    label={copy.fields.companyName}
+                    required
+                  >
+                    <Input
+                      data-testid="question-input-companyName"
+                      value={textInput}
+                      onChange={(e) => {
+                        setTextInput(e.target.value);
+                        if (validationError) setValidationError(null);
+                      }}
+                      placeholder={copy.questions.companyName.placeholder}
+                      autoFocus
+                    />
+                  </FormField>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2">
-                    <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2 pt-2">
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      disabled={saving}
+                      data-testid="submit-answer-btn"
+                    >
+                      <span>{saving ? copy.saving : copy.saveAndContinue}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={saving}
+                      onClick={() => void handleMarkUnknown('companyName')}
+                      data-testid="dont-know-btn"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                      <span>{copy.dontKnowYet}</span>
+                    </Button>
+                  </div>
+                </form>
+              )}
+
+              {/* Question 2: Country */}
+              {currentStep === 'country' && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleSaveTextAnswer('country');
+                  }}
+                  className="space-y-4"
+                >
+                  <FormField
+                    id="onboarding-country"
+                    label={copy.fields.country}
+                    required
+                  >
+                    <Input
+                      data-testid="question-input-country"
+                      value={textInput}
+                      onChange={(e) => {
+                        setTextInput(e.target.value);
+                        if (validationError) setValidationError(null);
+                      }}
+                      placeholder={copy.questions.country.placeholder}
+                      autoFocus
+                    />
+                  </FormField>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Button
                         type="submit"
-                        variant="secondary"
+                        variant="primary"
                         disabled={saving}
                         data-testid="submit-answer-btn"
                       >
@@ -1228,9 +895,9 @@ export function CompanyProfileOnboardingPage({
                       </Button>
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="ghost"
                         disabled={saving}
-                        onClick={() => void handleMarkUnknown('targetMarkets')}
+                        onClick={() => void handleMarkUnknown('country')}
                         data-testid="dont-know-btn"
                       >
                         <HelpCircle className="h-3.5 w-3.5" />
@@ -1244,7 +911,7 @@ export function CompanyProfileOnboardingPage({
                       size="sm"
                       disabled={saving}
                       onClick={() =>
-                        void handleJumpToStep(getPreviousStepBefore('targetMarkets'))
+                        void handleJumpToStep(getPreviousStepBefore('country'))
                       }
                     >
                       <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
@@ -1252,139 +919,442 @@ export function CompanyProfileOnboardingPage({
                     </Button>
                   </div>
                 </form>
-              </div>
-            )}
+              )}
 
-            {/* Review & Explicit Confirmation Step */}
-            {currentStep === 'review' && (
-              <div className="space-y-5">
-                <div className="divide-y divide-[#E2E8F0] border-t border-b border-[#E2E8F0]">
-                  {ONBOARDING_QUESTION_STEPS.map((stepKey) => (
-                    <div
-                      key={stepKey}
-                      className="flex items-start justify-between gap-4 py-3 text-xs"
+              {/* Question 3: Business Activity */}
+              {currentStep === 'businessActivity' && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleSaveTextAnswer('businessActivity');
+                  }}
+                  className="space-y-4"
+                >
+                  <FormField
+                    id="onboarding-business-activity"
+                    label={copy.fields.businessActivity}
+                    required
+                  >
+                    <Input
+                      data-testid="question-input-businessActivity"
+                      value={textInput}
+                      onChange={(e) => {
+                        setTextInput(e.target.value);
+                        if (validationError) setValidationError(null);
+                      }}
+                      placeholder={copy.questions.businessActivity.placeholder}
+                      autoFocus
+                    />
+                  </FormField>
+
+                  <div className="space-y-1.5">
+                    <div className="type-caption">{copy.activitySuggestionsLabel}</div>
+                    <div className="flex flex-wrap gap-2">
+                      {copy.activitySuggestions.map((optionLabel) => (
+                        <Button
+                          key={optionLabel}
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setTextInput(optionLabel);
+                            if (validationError) setValidationError(null);
+                          }}
+                        >
+                          {optionLabel}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        disabled={saving}
+                        data-testid="submit-answer-btn"
+                      >
+                        <span>{saving ? copy.saving : copy.saveAndContinue}</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={saving}
+                        onClick={() => void handleMarkUnknown('businessActivity')}
+                        data-testid="dont-know-btn"
+                      >
+                        <HelpCircle className="h-3.5 w-3.5" />
+                        <span>{copy.dontKnowYet}</span>
+                      </Button>
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={saving}
+                      onClick={() =>
+                        void handleJumpToStep(getPreviousStepBefore('businessActivity'))
+                      }
                     >
-                      <div className="space-y-1">
-                        <div className="font-medium text-[#64748B]">
-                          {copy.fields[stepKey]}
+                      <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+                      <span>{copy.previousQuestion}</span>
+                    </Button>
+                  </div>
+                </form>
+              )}
+
+              {/* Question 4: Main Products with Short Descriptions */}
+              {currentStep === 'mainProducts' && (
+                <div className="space-y-4">
+                  {draftProducts.length > 0 && (
+                    <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
+                      {draftProducts.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-start justify-between gap-3 py-2.5 type-caption"
+                        >
+                          <div>
+                            <div className="font-semibold text-[var(--text-primary)]">
+                              {item.name}
+                            </div>
+                            {item.description && (
+                              <div className="mt-0.5 text-[var(--text-secondary)]">
+                                {item.description}
+                              </div>
+                            )}
+                          </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              setDraftProducts((prev) =>
+                                prev.filter((p) => p.id !== item.id)
+                              )
+                            }
+                            className="text-[var(--status-critical-fg)]"
+                          >
+                            {copy.removeItem}
+                          </Button>
                         </div>
-                        <div>{renderFieldSummaryValue(stepKey)}</div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <FormField
+                      id="onboarding-product-name"
+                      label={copy.productNameLabel}
+                    >
+                      <Input
+                        data-testid="question-input-mainProducts-name"
+                        value={productNameInput}
+                        onChange={(e) => {
+                          setProductNameInput(e.target.value);
+                          if (validationError) setValidationError(null);
+                        }}
+                        placeholder={copy.productNamePlaceholder}
+                        autoFocus
+                      />
+                    </FormField>
+                    <FormField
+                      id="onboarding-product-desc"
+                      label={copy.productDescLabel}
+                    >
+                      <Input
+                        data-testid="question-input-mainProducts-desc"
+                        value={productDescInput}
+                        onChange={(e) => setProductDescInput(e.target.value)}
+                        placeholder={copy.productDescPlaceholder}
+                      />
+                    </FormField>
+                  </div>
+
+                  <div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={handleAddProductItem}
+                      disabled={saving}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{copy.addProductButton}</span>
+                    </Button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="primary"
+                        disabled={saving}
+                        onClick={() => void handleSaveProductsStep()}
+                        data-testid="submit-answer-btn"
+                      >
+                        <span>{saving ? copy.saving : copy.saveAndContinue}</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={saving}
+                        onClick={() => void handleMarkUnknown('mainProducts')}
+                        data-testid="dont-know-btn"
+                      >
+                        <HelpCircle className="h-3.5 w-3.5" />
+                        <span>{copy.dontKnowYet}</span>
+                      </Button>
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={saving}
+                      onClick={() =>
+                        void handleJumpToStep(getPreviousStepBefore('mainProducts'))
+                      }
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+                      <span>{copy.previousQuestion}</span>
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* Question 5: Target Countries or Regions */}
+              {currentStep === 'targetMarkets' && (
+                <div className="space-y-4">
+                  {draftMarkets.length > 0 && (
+                    <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
+                      {draftMarkets.map((mkt) => (
+                        <div
+                          key={mkt}
+                          className="flex items-center justify-between gap-3 py-2 type-caption"
+                        >
+                          <span className="font-semibold text-[var(--text-primary)]">{mkt}</span>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              setDraftMarkets((prev) => prev.filter((m) => m !== mkt))
+                            }
+                            className="text-[var(--status-critical-fg)]"
+                          >
+                            {copy.removeItem}
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleSaveMarketsStep();
+                    }}
+                    className="space-y-4"
+                  >
+                    <FormField
+                      id="onboarding-target-markets"
+                      label={copy.marketInputLabel}
+                    >
+                      <div className="flex gap-2">
+                        <Input
+                          id="onboarding-target-markets"
+                          data-testid="question-input-targetMarkets"
+                          value={marketInput}
+                          onChange={(e) => {
+                            setMarketInput(e.target.value);
+                            if (validationError) setValidationError(null);
+                          }}
+                          placeholder={copy.marketInputPlaceholder}
+                          autoFocus
+                        />
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={handleAddMarketItem}
+                          disabled={saving}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>{copy.addMarketButton}</span>
+                        </Button>
                       </div>
+                    </FormField>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="submit"
+                          variant="primary"
+                          disabled={saving}
+                          data-testid="submit-answer-btn"
+                        >
+                          <span>{saving ? copy.saving : copy.saveAndContinue}</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={saving}
+                          onClick={() => void handleMarkUnknown('targetMarkets')}
+                          data-testid="dont-know-btn"
+                        >
+                          <HelpCircle className="h-3.5 w-3.5" />
+                          <span>{copy.dontKnowYet}</span>
+                        </Button>
+                      </div>
+
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
-                        onClick={() => void handleJumpToStep(stepKey, true)}
-                        data-testid={`summary-edit-${stepKey}`}
+                        disabled={saving}
+                        onClick={() =>
+                          void handleJumpToStep(getPreviousStepBefore('targetMarkets'))
+                        }
                       >
-                        <Edit3 className="h-3.5 w-3.5" />
-                        <span>{copy.editAnswer}</span>
+                        <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+                        <span>{copy.previousQuestion}</span>
                       </Button>
                     </div>
-                  ))}
+                  </form>
                 </div>
+              )}
 
-                {/* Optional note box: free-text input here NEVER auto-confirms */}
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="onboarding-summary-notes"
-                    className="block text-xs font-semibold text-[#0F172A]"
+              {/* Review & Explicit Confirmation Step */}
+              {currentStep === 'review' && (
+                <div className="space-y-5">
+                  <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
+                    {ONBOARDING_QUESTION_STEPS.map((stepKey) => (
+                      <div
+                        key={stepKey}
+                        className="flex items-start justify-between gap-4 py-3 type-caption"
+                      >
+                        <div className="space-y-1">
+                          <div className="font-medium text-[var(--text-muted)]">
+                            {copy.fields[stepKey]}
+                          </div>
+                          <div>{renderFieldSummaryValue(stepKey)}</div>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void handleJumpToStep(stepKey, true)}
+                          data-testid={`summary-edit-${stepKey}`}
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          <span>{copy.editAnswer}</span>
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Optional note box: free-text input here NEVER auto-confirms */}
+                  <FormField
+                    id="onboarding-summary-notes"
+                    label={copy.summaryNotesLabel}
                   >
-                    {copy.summaryNotesLabel}
-                  </label>
-                  <div className="flex gap-2">
-                    <Input
-                      id="onboarding-summary-notes"
-                      data-testid="summary-notes-input"
-                      value={notesInput}
-                      onChange={(e) => setNotesInput(e.target.value)}
-                      placeholder={copy.summaryNotesPlaceholder}
-                    />
+                    <div className="flex gap-2">
+                      <Input
+                        id="onboarding-summary-notes"
+                        data-testid="summary-notes-input"
+                        value={notesInput}
+                        onChange={(e) => setNotesInput(e.target.value)}
+                        placeholder={copy.summaryNotesPlaceholder}
+                      />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        disabled={saving}
+                        onClick={() => void handleSaveNotes()}
+                      >
+                        <span>{copy.saveNotesButton}</span>
+                      </Button>
+                    </div>
+                  </FormField>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="primary"
+                      disabled={saving}
+                      onClick={() => void handleConfirmProfile()}
+                      data-testid="confirm-profile-btn"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>{copy.confirmProfileButton}</span>
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="ghost"
                       size="sm"
                       disabled={saving}
-                      onClick={() => void handleSaveNotes()}
+                      onClick={() =>
+                        void handleJumpToStep(getPreviousStepBefore('review'))
+                      }
                     >
-                      <span>{copy.saveNotesButton}</span>
+                      <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+                      <span>{copy.previousQuestion}</span>
                     </Button>
                   </div>
                 </div>
+              )}
+            </CardContent>
+          </Card>
 
-                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={saving}
-                    onClick={() => void handleConfirmProfile()}
-                    data-testid="confirm-profile-btn"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    <span>{copy.confirmProfileButton}</span>
-                  </Button>
-
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={saving}
-                    onClick={() =>
-                      void handleJumpToStep(getPreviousStepBefore('review'))
-                    }
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
-                    <span>{copy.previousQuestion}</span>
-                  </Button>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Right: Always-Visible Saved Draft Summary */}
-        <Card className="lg:col-span-5">
-          <CardHeader className="border-b border-[#E2E8F0]">
-            <CardTitle>{copy.recordedSummaryTitle}</CardTitle>
-            <CardDescription>{copy.recordedSummarySubtitle}</CardDescription>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="divide-y divide-[#E2E8F0]">
-              {ONBOARDING_QUESTION_STEPS.map((stepKey, idx) => {
-                const isActiveStep = currentStep === stepKey;
-                return (
-                  <div
-                    key={stepKey}
-                    className={`flex items-start justify-between gap-3 px-5 py-3.5 text-xs ${
-                      isActiveStep ? 'bg-[#F8FAFC]' : 'bg-white'
-                    }`}
-                  >
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#64748B]">
-                        <span className="font-mono tabular-nums">
-                          {String(idx + 1).padStart(2, '0')}.
-                        </span>
-                        <span>{copy.fields[stepKey]}</span>
-                      </div>
-                      <div className="break-words">
-                        {renderFieldSummaryValue(stepKey)}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleJumpToStep(stepKey)}
-                      className="shrink-0 text-[11px] font-semibold text-[#0D9488] hover:underline whitespace-nowrap"
+          {/* Right: Always-Visible Saved Draft Summary */}
+          <Card className="lg:col-span-5">
+            <CardHeader className="border-b border-[var(--border-subtle)]">
+              <CardTitle>{copy.recordedSummaryTitle}</CardTitle>
+              <CardDescription>{copy.recordedSummarySubtitle}</CardDescription>
+            </CardHeader>
+            <CardContent className="p-0">
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {ONBOARDING_QUESTION_STEPS.map((stepKey, idx) => {
+                  const isActiveStep = currentStep === stepKey;
+                  return (
+                    <div
+                      key={stepKey}
+                      className={`flex items-start justify-between gap-3 px-5 py-3.5 type-caption ${
+                        isActiveStep
+                          ? 'bg-[var(--bg-surface-muted)]'
+                          : 'bg-[var(--bg-surface)]'
+                      }`}
                     >
-                      {copy.editAnswer}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-1.5 font-semibold text-[var(--text-muted)]">
+                          <span className="font-mono tabular-nums">
+                            {String(idx + 1).padStart(2, '0')}.
+                          </span>
+                          <span>{copy.fields[stepKey]}</span>
+                        </div>
+                        <div className="break-words">
+                          {renderFieldSummaryValue(stepKey)}
+                        </div>
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleJumpToStep(stepKey)}
+                      >
+                        {copy.editAnswer}
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       )}
     </div>
   );

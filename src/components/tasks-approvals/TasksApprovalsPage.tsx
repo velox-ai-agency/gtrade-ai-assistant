@@ -14,7 +14,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  ShieldAlert,
   Sparkles,
   XCircle,
 } from 'lucide-react';
@@ -43,7 +42,12 @@ import {
 } from '../../types/workflow';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { FormField } from '../ui/form-field';
+import { Input } from '../ui/input';
+import { Select } from '../ui/select';
 import { EmptyState } from '../ui/states';
+import { StatusBadge } from '../ui/status-badge';
+import { TabsBar } from '../ui/tabs';
 
 interface TasksApprovalsPageProps {
   locale: Locale;
@@ -446,46 +450,45 @@ export function TasksApprovalsPage({
     }
   };
 
+  const textareaClass =
+    'w-full rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-[14px] leading-5 text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]';
+
   if (loading && !snapshot) {
     return (
-      <div className="rounded-xl border border-[#E2E8F0] bg-white px-6 py-12 text-center text-sm text-[#475569]">
+      <div className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center type-caption">
         {ta.loading}
       </div>
     );
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#0F172A]">
-            {ta.title}
-          </h1>
-          <p className="mt-1 text-sm text-[#475569]">{ta.subtitle}</p>
+          <h1 className="type-page-title">{ta.title}</h1>
+          <p className="mt-1 type-caption">{ta.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="sm"
             onClick={loadState}
             disabled={loading || busyAction !== null}
-            className="whitespace-nowrap shrink-0"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>{ta.refreshBtn}</span>
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="sm"
             onClick={handleEscalateOverdue}
             disabled={busyAction !== null}
-            className="whitespace-nowrap shrink-0"
           >
-            <AlertTriangle className="h-3.5 w-3.5 text-[#D97706]" />
+            <AlertTriangle className="h-3.5 w-3.5 text-[var(--status-review-fg)]" />
             <span>
               {busyAction === 'escalate-overdue' ? ta.escalatingBtn : ta.escalateBtn}
             </span>
@@ -496,9 +499,8 @@ export function TasksApprovalsPage({
             size="sm"
             onClick={handleGenerateTriage}
             disabled={busyAction !== null}
-            className="whitespace-nowrap shrink-0"
           >
-            <Sparkles className="h-3.5 w-3.5 text-[#0D9488]" />
+            <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" />
             <span>
               {busyAction === 'ai-triage' ? ta.triagingBtn : ta.triageBtn}
             </span>
@@ -507,8 +509,8 @@ export function TasksApprovalsPage({
       </div>
 
       {/* Prototype & Auth Scope Notice */}
-      <div className="flex items-start gap-2.5 rounded-lg border border-[#E2E8F0] bg-white px-4 py-2.5 text-xs text-[#475569]">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#0F2942]" />
+      <div className="flex items-start gap-2.5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 type-caption text-[var(--text-secondary)]">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]" />
         <span>{ta.prototypeBanner}</span>
       </div>
 
@@ -516,28 +518,32 @@ export function TasksApprovalsPage({
       {errorMsg && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs font-medium text-[#991B1B]"
+          className="flex items-center justify-between gap-3 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-4 py-3 type-caption font-medium text-[var(--status-critical-fg)]"
         >
           <span>{errorMsg}</span>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => setErrorMsg(null)}
-            className="text-[11px] font-semibold underline shrink-0"
+            className="text-[var(--status-critical-fg)]"
           >
             {locale === 'ar' ? 'إغلاق' : 'Dismiss'}
-          </button>
+          </Button>
         </div>
       )}
       {statusNotice && !errorMsg && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2.5 text-xs font-medium text-[#0F766E]">
+        <div className="flex items-center justify-between gap-3 rounded-[var(--radius-base)] border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] px-4 py-2.5 type-caption font-medium text-[var(--status-verified-fg)]">
           <span>{statusNotice}</span>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => setStatusNotice(null)}
-            className="text-[11px] font-semibold underline shrink-0"
+            className="text-[var(--status-verified-fg)]"
           >
             {locale === 'ar' ? 'إغلاق' : 'Dismiss'}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -548,47 +554,45 @@ export function TasksApprovalsPage({
             {
               label: ta.kpiPending,
               value: snapshot.summary.pendingApprovalsCount,
-              tone: 'text-[#0F2942]',
+              tone: 'text-[var(--primary)]',
             },
             {
               label: ta.kpiBlocked,
               value: snapshot.summary.blockedCount,
               tone:
                 snapshot.summary.blockedCount > 0
-                  ? 'text-[#B45309]'
-                  : 'text-[#0F172A]',
+                  ? 'text-[var(--status-review-fg)]'
+                  : 'text-[var(--text-primary)]',
             },
             {
               label: ta.kpiOpenTasks,
               value: snapshot.summary.openTasksCount,
-              tone: 'text-[#0D9488]',
+              tone: 'text-[var(--primary)]',
             },
             {
               label: ta.kpiOverdue,
               value: snapshot.summary.overdueCount,
               tone:
                 snapshot.summary.overdueCount > 0
-                  ? 'text-[#B91C1C]'
-                  : 'text-[#0F172A]',
+                  ? 'text-[var(--status-critical-fg)]'
+                  : 'text-[var(--text-primary)]',
             },
             {
               label: ta.kpiDecided,
               value: snapshot.summary.decidedTotalCount,
-              tone: 'text-[#059669]',
+              tone: 'text-[var(--status-verified-fg)]',
             },
             {
               label: ta.kpiRules,
               value: snapshot.summary.activeRulesCount,
-              tone: 'text-[#0F172A]',
+              tone: 'text-[var(--text-primary)]',
             },
           ].map((kpi) => (
             <Card key={kpi.label}>
               <CardContent className="px-4 py-3.5">
-                <div className="text-[11px] font-medium text-[#64748B]">
-                  {kpi.label}
-                </div>
+                <div className="type-caption">{kpi.label}</div>
                 <div
-                  className={`mt-1 text-2xl font-bold tabular-nums tracking-tight ${kpi.tone}`}
+                  className={`mt-1 text-2xl font-semibold tabular-nums tracking-tight ${kpi.tone}`}
                 >
                   {kpi.value}
                 </div>
@@ -598,34 +602,38 @@ export function TasksApprovalsPage({
         </div>
       )}
 
-      {/* Optional Advisory AI Triage Output */}
+      {/* Quiet Suggestion Card for AI Triage Output */}
       {snapshot?.lastTriage && (
-        <Card>
+        <Card className="border-[var(--primary-tint-border)] bg-[var(--primary-tint)]">
           <CardHeader className="py-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Bot className="h-4 w-4 text-[#0D9488]" />
-                <CardTitle className="text-sm">{ta.triageTitle}</CardTitle>
+                <Bot className="h-4 w-4 text-[var(--primary)]" />
+                <CardTitle>{ta.triageTitle}</CardTitle>
+                <StatusBadge
+                  status="suggestion"
+                  label={locale === 'ar' ? 'اقتراح' : 'Suggestion'}
+                />
               </div>
-              <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
+              <span className="font-mono type-caption tabular-nums">
                 {snapshot.lastTriage.providerLabel} ·{' '}
                 {formatTimestamp(snapshot.lastTriage.generatedAt)}
               </span>
             </div>
           </CardHeader>
-          <CardContent className="pt-0 pb-4 space-y-3 text-xs text-[#334155]">
-            <p className="leading-relaxed text-[#0F172A]">
+          <CardContent className="pt-0 pb-4 space-y-3 type-body">
+            <p className="leading-relaxed text-[var(--text-primary)]">
               {snapshot.lastTriage.advisorySummary}
             </p>
             {(snapshot.lastTriage.priorityFocus.length > 0 ||
               snapshot.lastTriage.escalationAlerts.length > 0) && (
-              <div className="grid grid-cols-1 gap-4 pt-2 border-t border-[#E2E8F0] md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 pt-2 border-t border-[var(--border-subtle)] md:grid-cols-2 type-caption">
                 {snapshot.lastTriage.priorityFocus.length > 0 && (
                   <div>
-                    <div className="font-semibold text-[#0F2942] mb-1">
+                    <div className="font-semibold text-[var(--primary)] mb-1">
                       {ta.triagePriorityLabel}
                     </div>
-                    <ul className="space-y-1 text-[#475569] list-disc ps-4">
+                    <ul className="space-y-1 text-[var(--text-secondary)] list-disc ps-4">
                       {snapshot.lastTriage.priorityFocus.map((item, idx) => (
                         <li key={idx}>{item}</li>
                       ))}
@@ -634,10 +642,10 @@ export function TasksApprovalsPage({
                 )}
                 {snapshot.lastTriage.escalationAlerts.length > 0 && (
                   <div>
-                    <div className="font-semibold text-[#B45309] mb-1">
+                    <div className="font-semibold text-[var(--status-review-fg)] mb-1">
                       {ta.triageEscalationLabel}
                     </div>
-                    <ul className="space-y-1 text-[#475569] list-disc ps-4">
+                    <ul className="space-y-1 text-[var(--text-secondary)] list-disc ps-4">
                       {snapshot.lastTriage.escalationAlerts.map((item, idx) => (
                         <li key={idx}>{item}</li>
                       ))}
@@ -652,66 +660,43 @@ export function TasksApprovalsPage({
 
       {/* Primary Workspace Tabs + Search */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div
-          role="tablist"
-          className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] p-1"
-        >
-          {(
-            [
-              {
-                id: 'queue',
-                label: ta.tabQueue,
-                count: snapshot?.approvals.length ?? 0,
-              },
-              {
-                id: 'tasks',
-                label: ta.tabTasks,
-                count: snapshot?.tasks.length ?? 0,
-              },
-              {
-                id: 'rules',
-                label: ta.tabRules,
-                count: snapshot?.rules.length ?? 0,
-              },
-              {
-                id: 'audit',
-                label: ta.tabAudit,
-                count: snapshot?.auditEvents.length ?? 0,
-              },
-            ] as Array<{ id: WorkspaceTab; label: string; count: number }>
-          ).map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveTab(tab.id)}
-                className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  active
-                    ? 'bg-white text-[#0F2942] shadow-xs'
-                    : 'text-[#475569] hover:text-[#0F172A]'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span className="ms-1.5 font-mono text-[11px] tabular-nums text-[#64748B]">
-                  ({tab.count})
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <TabsBar
+          ariaLabel={ta.title}
+          activeId={activeTab}
+          onChange={setActiveTab}
+          items={[
+            {
+              id: 'queue',
+              label: ta.tabQueue,
+              count: snapshot?.approvals.length ?? 0,
+            },
+            {
+              id: 'tasks',
+              label: ta.tabTasks,
+              count: snapshot?.tasks.length ?? 0,
+            },
+            {
+              id: 'rules',
+              label: ta.tabRules,
+              count: snapshot?.rules.length ?? 0,
+            },
+            {
+              id: 'audit',
+              label: ta.tabAudit,
+              count: snapshot?.auditEvents.length ?? 0,
+            },
+          ]}
+        />
 
         {(activeTab === 'queue' || activeTab === 'tasks') && (
           <div className="relative w-full md:w-72">
-            <Search className="pointer-events-none absolute top-1/2 start-3 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
-            <input
+            <Search className="pointer-events-none absolute top-1/2 start-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+            <Input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={ta.searchPlaceholder}
-              className="w-full rounded-lg border border-[#CBD5E1] bg-white py-1.5 ps-8 pe-3 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0F2942] focus:outline-none"
+              className="ps-8"
             />
           </div>
         )}
@@ -721,7 +706,7 @@ export function TasksApprovalsPage({
       {activeTab === 'queue' && snapshot && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white p-1">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-1">
               {(
                 [
                   { id: 'all', label: ta.filterAll },
@@ -730,27 +715,23 @@ export function TasksApprovalsPage({
                   { id: 'decided', label: ta.filterDecided },
                 ] as Array<{ id: QueueFilter; label: string }>
               ).map((f) => (
-                <button
+                <Button
                   key={f.id}
                   type="button"
+                  size="sm"
+                  variant={queueFilter === f.id ? 'primary' : 'ghost'}
                   onClick={() => setQueueFilter(f.id)}
-                  className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 text-xs font-medium ${
-                    queueFilter === f.id
-                      ? 'bg-[#0F2942] text-white'
-                      : 'text-[#475569] hover:bg-[#F8FAFC]'
-                  }`}
                 >
                   {f.label}
-                </button>
+                </Button>
               ))}
             </div>
 
             <Button
               type="button"
               size="sm"
-              variant={showStageForm ? 'outline' : 'default'}
+              variant={showStageForm ? 'ghost' : 'secondary'}
               onClick={() => setShowStageForm((v) => !v)}
-              className="whitespace-nowrap shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>{ta.stageApprovalTitle}</span>
@@ -760,21 +741,17 @@ export function TasksApprovalsPage({
           {showStageForm && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm">{ta.stageApprovalTitle}</CardTitle>
+                <CardTitle>{ta.stageApprovalTitle}</CardTitle>
               </CardHeader>
               <CardContent>
                 <form
                   onSubmit={handleStageCustomApproval}
                   className="grid grid-cols-1 gap-3 md:grid-cols-2"
                 >
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-[#334155]">
-                      {ta.stageRuleLabel}
-                    </label>
-                    <select
+                  <FormField id="stage-rule-id" label={ta.stageRuleLabel}>
+                    <Select
                       value={stageRuleId}
                       onChange={(e) => setStageRuleId(e.target.value)}
-                      className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                     >
                       {snapshot.rules
                         .filter((r) => r.enabled)
@@ -784,86 +761,76 @@ export function TasksApprovalsPage({
                             {r.steps.length} stages)
                           </option>
                         ))}
-                    </select>
-                  </div>
+                    </Select>
+                  </FormField>
 
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-[#334155]">
-                      {ta.stageTitleLabel}
-                    </label>
-                    <input
+                  <FormField id="stage-title" label={ta.stageTitleLabel} required>
+                    <Input
                       type="text"
                       required
                       value={stageTitle}
                       onChange={(e) => setStageTitle(e.target.value)}
                       placeholder={ta.stageTitlePlaceholder}
-                      className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                     />
-                  </div>
+                  </FormField>
 
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-[#334155]">
-                      {ta.stageAmountLabel}
-                    </label>
-                    <input
+                  <FormField id="stage-amount" label={ta.stageAmountLabel}>
+                    <Input
                       type="text"
                       value={stageAmount}
                       onChange={(e) => setStageAmount(e.target.value)}
                       placeholder={ta.stageAmountPlaceholder}
-                      className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                     />
-                  </div>
+                  </FormField>
 
                   <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-[#334155]">
-                        {ta.stageRequestedByLabel}
-                      </label>
-                      <input
+                    <FormField
+                      id="stage-requested-by"
+                      label={ta.stageRequestedByLabel}
+                    >
+                      <Input
                         type="text"
                         value={stageRequestedBy}
                         onChange={(e) => setStageRequestedBy(e.target.value)}
-                        className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                       />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-[#334155]">
-                        {ta.taskPriorityLabel}
-                      </label>
-                      <select
+                    </FormField>
+                    <FormField id="stage-priority" label={ta.taskPriorityLabel}>
+                      <Select
                         value={stagePriority}
                         onChange={(e) =>
                           setStagePriority(e.target.value as WorkflowPriority)
                         }
-                        className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                       >
                         {PRIORITIES.map((p) => (
                           <option key={p} value={p}>
                             {priorityLabel(p)}
                           </option>
                         ))}
-                      </select>
-                    </div>
+                      </Select>
+                    </FormField>
                   </div>
 
                   <div className="md:col-span-2">
-                    <label className="mb-1 block text-xs font-medium text-[#334155]">
-                      {ta.stageSummaryLabel}
-                    </label>
-                    <textarea
-                      rows={2}
+                    <FormField
+                      id="stage-summary"
+                      label={ta.stageSummaryLabel}
                       required
-                      value={stageSummary}
-                      onChange={(e) => setStageSummary(e.target.value)}
-                      placeholder={ta.stageSummaryPlaceholder}
-                      className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
-                    />
+                    >
+                      <textarea
+                        rows={2}
+                        required
+                        value={stageSummary}
+                        onChange={(e) => setStageSummary(e.target.value)}
+                        placeholder={ta.stageSummaryPlaceholder}
+                        className={textareaClass}
+                      />
+                    </FormField>
                   </div>
 
                   <div className="md:col-span-2 flex justify-end gap-2">
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
                       onClick={() => setShowStageForm(false)}
                     >
@@ -871,6 +838,7 @@ export function TasksApprovalsPage({
                     </Button>
                     <Button
                       type="submit"
+                      variant="primary"
                       size="sm"
                       disabled={busyAction === 'stage-approval'}
                     >
@@ -892,7 +860,7 @@ export function TasksApprovalsPage({
                   description={ta.emptyQueueDesc}
                 />
               ) : (
-                <div className="divide-y divide-[#E2E8F0]">
+                <div className="divide-y divide-[var(--border-subtle)]">
                   {filteredApprovals.map((item) => {
                     const noteKey = `${item.source}:${item.id}`;
                     const terminal =
@@ -900,16 +868,32 @@ export function TasksApprovalsPage({
                     const hasMoreStages =
                       item.currentStepOrder < item.totalSteps;
 
+                    const badgeStatus =
+                      item.status === 'approved'
+                        ? 'verified'
+                        : item.status === 'rejected'
+                          ? 'critical'
+                          : 'review';
+                    const badgeLabel =
+                      item.status === 'approved'
+                        ? ta.statusApproved
+                        : item.status === 'rejected'
+                          ? ta.statusRejected
+                          : item.status === 'blocked'
+                            ? ta.statusBlocked
+                            : item.status === 'in_review'
+                              ? ta.statusInReview
+                              : ta.statusPending;
+
                     return (
                       <div key={noteKey} className="p-5 space-y-3">
-                        {/* Top metadata row: flat typography with dot separators */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <div className="flex flex-wrap items-center gap-2 text-[#475569]">
-                            <span className="font-mono font-semibold text-[#0F2942] tabular-nums">
+                        <div className="flex flex-wrap items-center justify-between gap-2 type-caption">
+                          <div className="flex flex-wrap items-center gap-2 text-[var(--text-secondary)]">
+                            <span className="font-mono font-semibold text-[var(--primary)] tabular-nums">
                               {item.referenceCode}
                             </span>
                             <span>·</span>
-                            <span className="font-medium text-[#0F172A]">
+                            <span className="font-medium text-[var(--text-primary)]">
                               {sourceLabel(item.source)}
                             </span>
                             <span>·</span>
@@ -921,78 +905,45 @@ export function TasksApprovalsPage({
                             {item.amountDisplay && (
                               <>
                                 <span>·</span>
-                                <span className="font-mono font-semibold text-[#0F2942] tabular-nums">
+                                <span className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
                                   {item.amountDisplay}
                                 </span>
                               </>
                             )}
                           </div>
 
-                          <div className="flex items-center gap-3 text-xs font-semibold">
-                            {item.status === 'approved' && (
-                              <span className="inline-flex items-center gap-1 text-[#059669]">
-                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                                <span>{ta.statusApproved}</span>
-                              </span>
-                            )}
-                            {item.status === 'rejected' && (
-                              <span className="inline-flex items-center gap-1 text-[#B91C1C]">
-                                <XCircle className="h-3.5 w-3.5 shrink-0" />
-                                <span>{ta.statusRejected}</span>
-                              </span>
-                            )}
-                            {item.status === 'blocked' && (
-                              <span className="inline-flex items-center gap-1 text-[#B45309]">
-                                <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-                                <span>{ta.statusBlocked}</span>
-                              </span>
-                            )}
-                            {(item.status === 'pending_approval' ||
-                              item.status === 'in_review') && (
-                              <span className="inline-flex items-center gap-1 text-[#0F2942]">
-                                <Clock className="h-3.5 w-3.5 shrink-0 text-[#0D9488]" />
-                                <span>
-                                  {item.status === 'in_review'
-                                    ? ta.statusInReview
-                                    : ta.statusPending}
-                                </span>
-                              </span>
-                            )}
-                          </div>
+                          <StatusBadge status={badgeStatus} label={badgeLabel} />
                         </div>
 
-                        {/* Title + Summary */}
                         <div className="flex flex-col gap-1 md:flex-row md:items-start md:justify-between">
                           <div className="space-y-1">
-                            <h3 className="text-sm font-semibold text-[#0F172A]">
-                              {item.title}
-                            </h3>
-                            <p className="text-xs text-[#475569] leading-relaxed">
+                            <h3 className="type-section-title">{item.title}</h3>
+                            <p className="type-caption text-[var(--text-secondary)] leading-relaxed">
                               {item.summary}
                             </p>
                           </div>
 
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="sm"
                             onClick={() => onNavigateModule(item.linkedModuleId)}
-                            className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-xs font-semibold text-[#0D9488] hover:underline"
                           >
                             <span>{ta.inspectRecordBtn}</span>
-                            <ArrowUpRight className="h-3.5 w-3.5" />
-                          </button>
+                            <ArrowUpRight className="h-3.5 w-3.5 rtl:-scale-x-100" />
+                          </Button>
                         </div>
 
-                        {/* Stage & SLA progress metadata */}
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#64748B]">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 type-caption">
                           <span className="inline-flex items-center gap-1">
                             <Layers className="h-3 w-3 shrink-0" />
                             <span>
                               {ta.stageProgressPrefix}{' '}
-                              <span className="font-mono font-semibold text-[#0F172A] tabular-nums">
+                              <span className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
                                 {item.currentStepOrder}/{item.totalSteps}
                               </span>{' '}
                               — {ta.currentApproverLabel}:{' '}
-                              <strong className="font-semibold text-[#0F172A]">
+                              <strong className="font-semibold text-[var(--text-primary)]">
                                 {item.currentStageRole}
                               </strong>
                             </span>
@@ -1005,8 +956,8 @@ export function TasksApprovalsPage({
                             <span
                               className={`font-mono tabular-nums font-semibold ${
                                 item.isOverdue
-                                  ? 'text-[#B91C1C]'
-                                  : 'text-[#475569]'
+                                  ? 'text-[var(--status-critical-fg)]'
+                                  : 'text-[var(--text-secondary)]'
                               }`}
                             >
                               {item.isOverdue
@@ -1016,24 +967,23 @@ export function TasksApprovalsPage({
                           )}
                         </div>
 
-                        {/* Multi-stage step trail for custom workflows */}
                         {item.steps && item.steps.length > 1 && (
-                          <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#475569]">
+                          <div className="flex flex-wrap items-center gap-3 type-caption">
                             {item.steps.map((step, sIdx) => (
                               <div
                                 key={step.stepOrder}
                                 className="inline-flex items-center gap-1.5"
                               >
                                 {step.completedAt ? (
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-[#059669]" />
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-verified-fg)]" />
                                 ) : (
-                                  <Clock className="h-3.5 w-3.5 text-[#94A3B8]" />
+                                  <Clock className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                                 )}
                                 <span
                                   className={
                                     step.stepOrder === item.currentStepOrder &&
                                     !terminal
-                                      ? 'font-semibold text-[#0F2942]'
+                                      ? 'font-semibold text-[var(--text-primary)]'
                                       : ''
                                   }
                                 >
@@ -1041,16 +991,15 @@ export function TasksApprovalsPage({
                                   {locale === 'ar' ? step.roleLabelAr : step.roleLabel}
                                 </span>
                                 {sIdx < item.steps!.length - 1 && (
-                                  <ArrowRight className="h-3 w-3 text-[#CBD5E1] rtl:rotate-180" />
+                                  <ArrowRight className="h-3 w-3 text-[var(--border-strong)] rtl:rotate-180" />
                                 )}
                               </div>
                             ))}
                           </div>
                         )}
 
-                        {/* Gate blockers notice */}
                         {item.blockerReasons.length > 0 && (
-                          <div className="rounded-lg bg-[#FFFBEB] px-3 py-2 text-xs text-[#92400E]">
+                          <div className="rounded-[var(--radius-base)] border border-[var(--status-review-border)] bg-[var(--status-review-bg)] px-3 py-2 type-caption text-[var(--status-review-fg)]">
                             <span className="font-semibold">
                               {ta.statusBlocked}:{' '}
                             </span>
@@ -1059,18 +1008,17 @@ export function TasksApprovalsPage({
                         )}
 
                         {item.reviewerNote && (
-                          <div className="text-xs text-[#475569]">
-                            <strong className="font-semibold text-[#0F172A]">
+                          <div className="type-caption text-[var(--text-secondary)]">
+                            <strong className="font-semibold text-[var(--text-primary)]">
                               {locale === 'ar' ? 'ملاحظة القرار:' : 'Decision Note:'}
                             </strong>{' '}
                             {item.reviewerNote}
                           </div>
                         )}
 
-                        {/* Interactive Decision Controls */}
                         {!terminal && (
-                          <div className="flex flex-col gap-2 pt-2 border-t border-[#F1F5F9] lg:flex-row lg:items-center lg:justify-between">
-                            <input
+                          <div className="flex flex-col gap-2 pt-2 border-t border-[var(--border-subtle)] lg:flex-row lg:items-center lg:justify-between">
+                            <Input
                               type="text"
                               value={decisionNotes[noteKey] ?? ''}
                               onChange={(e) =>
@@ -1081,19 +1029,19 @@ export function TasksApprovalsPage({
                               }
                               aria-label={ta.decisionNoteLabel}
                               placeholder={ta.decisionNotePlaceholder}
-                              className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs text-[#0F172A] placeholder:text-[#94A3B8] lg:max-w-md"
+                              className="lg:max-w-md"
                             />
 
                             <div className="flex flex-wrap items-center gap-2">
                               {item.status !== 'blocked' && hasMoreStages && (
                                 <Button
                                   type="button"
+                                  variant="primary"
                                   size="sm"
                                   onClick={() =>
                                     handleDecision(item, 'advance_stage')
                                   }
                                   disabled={busyAction !== null}
-                                  className="whitespace-nowrap shrink-0"
                                 >
                                   <CheckCircle2 className="h-3.5 w-3.5" />
                                   <span>{ta.advanceStageBtn}</span>
@@ -1102,10 +1050,10 @@ export function TasksApprovalsPage({
                               {item.status !== 'blocked' && !hasMoreStages && (
                                 <Button
                                   type="button"
+                                  variant="primary"
                                   size="sm"
                                   onClick={() => handleDecision(item, 'approve')}
                                   disabled={busyAction !== null}
-                                  className="whitespace-nowrap shrink-0 bg-[#0D9488] hover:bg-[#0F766E] text-white"
                                 >
                                   <CheckCircle2 className="h-3.5 w-3.5" />
                                   <span>{ta.approveBtn}</span>
@@ -1113,11 +1061,10 @@ export function TasksApprovalsPage({
                               )}
                               <Button
                                 type="button"
-                                variant="outline"
+                                variant="danger"
                                 size="sm"
                                 onClick={() => handleDecision(item, 'reject')}
                                 disabled={busyAction !== null}
-                                className="whitespace-nowrap shrink-0 border-[#FECACA] text-[#B91C1C] hover:bg-[#FEF2F2]"
                               >
                                 <XCircle className="h-3.5 w-3.5" />
                                 <span>{ta.rejectBtn}</span>
@@ -1139,7 +1086,7 @@ export function TasksApprovalsPage({
       {activeTab === 'tasks' && snapshot && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white p-1">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-1">
               {(
                 [
                   { id: 'all', label: ta.filterAll },
@@ -1148,27 +1095,23 @@ export function TasksApprovalsPage({
                   { id: 'completed', label: ta.filterTasksDone },
                 ] as Array<{ id: TaskFilter; label: string }>
               ).map((f) => (
-                <button
+                <Button
                   key={f.id}
                   type="button"
+                  size="sm"
+                  variant={taskFilter === f.id ? 'primary' : 'ghost'}
                   onClick={() => setTaskFilter(f.id)}
-                  className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 text-xs font-medium ${
-                    taskFilter === f.id
-                      ? 'bg-[#0F2942] text-white'
-                      : 'text-[#475569] hover:bg-[#F8FAFC]'
-                  }`}
                 >
                   {f.label}
-                </button>
+                </Button>
               ))}
             </div>
 
             <Button
               type="button"
               size="sm"
-              variant={showTaskForm ? 'outline' : 'default'}
+              variant={showTaskForm ? 'ghost' : 'secondary'}
               onClick={() => setShowTaskForm((v) => !v)}
-              className="whitespace-nowrap shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>{ta.createTaskTitle}</span>
@@ -1178,128 +1121,113 @@ export function TasksApprovalsPage({
           {showTaskForm && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm">{ta.createTaskTitle}</CardTitle>
+                <CardTitle>{ta.createTaskTitle}</CardTitle>
               </CardHeader>
               <CardContent>
                 <form
                   onSubmit={handleCreateTask}
                   className="grid grid-cols-1 gap-3 md:grid-cols-3"
                 >
-                  <div className="md:col-span-2">
-                    <label className="mb-1 block text-xs font-medium text-[#334155]">
-                      {ta.taskTitleLabel}
-                    </label>
-                    <input
+                  <FormField
+                    id="task-title"
+                    label={ta.taskTitleLabel}
+                    required
+                    className="md:col-span-2"
+                  >
+                    <Input
                       type="text"
                       required
                       value={taskTitle}
                       onChange={(e) => setTaskTitle(e.target.value)}
                       placeholder={ta.taskTitlePlaceholder}
-                      className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                     />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-[#334155]">
-                      {ta.taskDueDateLabel}
-                    </label>
-                    <input
+                  </FormField>
+                  <FormField
+                    id="task-due-date"
+                    label={ta.taskDueDateLabel}
+                    required
+                  >
+                    <Input
                       type="date"
                       required
                       value={taskDueDate}
                       onChange={(e) => setTaskDueDate(e.target.value)}
-                      className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                     />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-[#334155]">
-                      {ta.taskAssigneeLabel}
-                    </label>
-                    <input
+                  </FormField>
+                  <FormField
+                    id="task-assignee"
+                    label={ta.taskAssigneeLabel}
+                    required
+                  >
+                    <Input
                       type="text"
                       required
                       value={taskAssignee}
                       onChange={(e) => setTaskAssignee(e.target.value)}
                       placeholder={ta.taskAssigneePlaceholder}
-                      className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                     />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-[#334155]">
-                      {ta.taskRoleLabel}
-                    </label>
-                    <input
+                  </FormField>
+                  <FormField id="task-role" label={ta.taskRoleLabel}>
+                    <Input
                       type="text"
                       value={taskRole}
                       onChange={(e) => setTaskRole(e.target.value)}
-                      className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                     />
-                  </div>
+                  </FormField>
                   <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-[#334155]">
-                        {ta.taskCategoryLabel}
-                      </label>
-                      <select
+                    <FormField id="task-category" label={ta.taskCategoryLabel}>
+                      <Select
                         value={taskCategory}
                         onChange={(e) =>
                           setTaskCategory(e.target.value as WorkflowDomainCategory)
                         }
-                        className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                       >
                         {CATEGORIES.map((c) => (
                           <option key={c} value={c}>
                             {ta.categoryLabels[c]}
                           </option>
                         ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-[#334155]">
-                        {ta.taskPriorityLabel}
-                      </label>
-                      <select
+                      </Select>
+                    </FormField>
+                    <FormField id="task-priority" label={ta.taskPriorityLabel}>
+                      <Select
                         value={taskPriority}
                         onChange={(e) =>
                           setTaskPriority(e.target.value as WorkflowPriority)
                         }
-                        className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                       >
                         {PRIORITIES.map((p) => (
                           <option key={p} value={p}>
                             {priorityLabel(p)}
                           </option>
                         ))}
-                      </select>
-                    </div>
+                      </Select>
+                    </FormField>
                   </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-[#334155]">
-                      {ta.taskRefLabel}
-                    </label>
-                    <input
+                  <FormField id="task-ref" label={ta.taskRefLabel}>
+                    <Input
                       type="text"
                       value={taskRef}
                       onChange={(e) => setTaskRef(e.target.value)}
                       placeholder="INQ-2026-001"
-                      className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                     />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="mb-1 block text-xs font-medium text-[#334155]">
-                      {ta.taskNotesLabel}
-                    </label>
-                    <input
+                  </FormField>
+                  <FormField
+                    id="task-notes"
+                    label={ta.taskNotesLabel}
+                    className="md:col-span-2"
+                  >
+                    <Input
                       type="text"
                       value={taskNotes}
                       onChange={(e) => setTaskNotes(e.target.value)}
-                      className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                     />
-                  </div>
+                  </FormField>
 
                   <div className="md:col-span-3 flex justify-end gap-2">
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
                       onClick={() => setShowTaskForm(false)}
                     >
@@ -1307,6 +1235,7 @@ export function TasksApprovalsPage({
                     </Button>
                     <Button
                       type="submit"
+                      variant="primary"
                       size="sm"
                       disabled={busyAction === 'create-task'}
                     >
@@ -1323,7 +1252,7 @@ export function TasksApprovalsPage({
               {filteredTasks.length === 0 ? (
                 <EmptyState title={ta.emptyQueueTitle} />
               ) : (
-                <div className="divide-y divide-[#E2E8F0]">
+                <div className="divide-y divide-[var(--border-subtle)]">
                   {filteredTasks.map((task) => {
                     const statusLabel =
                       task.status === 'completed'
@@ -1334,18 +1263,25 @@ export function TasksApprovalsPage({
                             ? ta.taskStatusBlocked
                             : ta.taskStatusOpen;
 
+                    const statusTone =
+                      task.status === 'completed'
+                        ? 'verified'
+                        : task.status === 'blocked'
+                          ? 'critical'
+                          : 'review';
+
                     return (
                       <div
                         key={task.id}
                         className="flex flex-col gap-3 p-5 lg:flex-row lg:items-center lg:justify-between"
                       >
                         <div className="space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-[#475569]">
-                            <span className="font-mono font-semibold text-[#0F2942] tabular-nums">
+                          <div className="flex flex-wrap items-center gap-2 type-caption">
+                            <span className="font-mono font-semibold text-[var(--primary)] tabular-nums">
                               {task.taskCode}
                             </span>
                             <span>·</span>
-                            <span className="font-mono text-[#475569]">
+                            <span className="font-mono text-[var(--text-secondary)]">
                               {task.linkedRecordRef}
                             </span>
                             <span>·</span>
@@ -1355,35 +1291,23 @@ export function TasksApprovalsPage({
                               className={`font-semibold ${
                                 task.priority === 'urgent' ||
                                 task.priority === 'high'
-                                  ? 'text-[#B45309]'
-                                  : 'text-[#475569]'
+                                  ? 'text-[var(--status-review-fg)]'
+                                  : 'text-[var(--text-secondary)]'
                               }`}
                             >
                               {priorityLabel(task.priority)}
                             </span>
                             {task.isOverdue && (
-                              <>
-                                <span>·</span>
-                                <span className="font-semibold text-[#B91C1C]">
-                                  {ta.overdueStamp}
-                                </span>
-                              </>
+                              <StatusBadge status="critical" label={ta.overdueStamp} />
                             )}
                             {task.escalatedAt && (
-                              <>
-                                <span>·</span>
-                                <span className="font-semibold text-[#B45309]">
-                                  {ta.escalatedStamp}
-                                </span>
-                              </>
+                              <StatusBadge status="review" label={ta.escalatedStamp} />
                             )}
                           </div>
 
-                          <div className="text-sm font-semibold text-[#0F172A]">
-                            {task.title}
-                          </div>
+                          <div className="type-section-title">{task.title}</div>
 
-                          <div className="flex flex-wrap items-center gap-3 text-xs text-[#64748B]">
+                          <div className="flex flex-wrap items-center gap-3 type-caption">
                             <span>
                               {task.assigneeName} ({task.assigneeRole})
                             </span>
@@ -1391,19 +1315,10 @@ export function TasksApprovalsPage({
                             <span className="font-mono tabular-nums">
                               {ta.taskDueDateLabel}: {task.dueDate}
                             </span>
-                            <span>·</span>
-                            <span
-                              className={`font-semibold ${
-                                task.status === 'completed'
-                                  ? 'text-[#059669]'
-                                  : 'text-[#0F2942]'
-                              }`}
-                            >
-                              {statusLabel}
-                            </span>
+                            <StatusBadge status={statusTone} label={statusLabel} />
                           </div>
                           {task.notes && (
-                            <p className="text-xs text-[#64748B]">{task.notes}</p>
+                            <p className="type-caption">{task.notes}</p>
                           )}
                         </div>
 
@@ -1412,12 +1327,11 @@ export function TasksApprovalsPage({
                             <Button
                               type="button"
                               size="sm"
-                              variant="outline"
+                              variant="ghost"
                               onClick={() =>
                                 handleUpdateTaskStatus(task.id, 'in_progress')
                               }
                               disabled={busyAction === `task:${task.id}`}
-                              className="whitespace-nowrap shrink-0"
                             >
                               {ta.markInProgressBtn}
                             </Button>
@@ -1425,12 +1339,12 @@ export function TasksApprovalsPage({
                           {task.status !== 'completed' ? (
                             <Button
                               type="button"
+                              variant="primary"
                               size="sm"
                               onClick={() =>
                                 handleUpdateTaskStatus(task.id, 'completed')
                               }
                               disabled={busyAction === `task:${task.id}`}
-                              className="whitespace-nowrap shrink-0 bg-[#0D9488] hover:bg-[#0F766E] text-white"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               <span>{ta.markCompleteBtn}</span>
@@ -1439,12 +1353,11 @@ export function TasksApprovalsPage({
                             <Button
                               type="button"
                               size="sm"
-                              variant="outline"
+                              variant="secondary"
                               onClick={() =>
                                 handleUpdateTaskStatus(task.id, 'open')
                               }
                               disabled={busyAction === `task:${task.id}`}
-                              className="whitespace-nowrap shrink-0"
                             >
                               {ta.reopenBtn}
                             </Button>
@@ -1467,9 +1380,8 @@ export function TasksApprovalsPage({
             <Button
               type="button"
               size="sm"
-              variant={showRuleForm ? 'outline' : 'default'}
+              variant={showRuleForm ? 'ghost' : 'secondary'}
               onClick={() => setShowRuleForm((v) => !v)}
-              className="whitespace-nowrap shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>{ta.createRuleTitle}</span>
@@ -1479,99 +1391,87 @@ export function TasksApprovalsPage({
           {showRuleForm && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm">{ta.createRuleTitle}</CardTitle>
+                <CardTitle>{ta.createRuleTitle}</CardTitle>
               </CardHeader>
               <CardContent>
                 <form
                   onSubmit={handleCreateRule}
                   className="grid grid-cols-1 gap-3 md:grid-cols-2"
                 >
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-[#334155]">
-                      {ta.ruleNameLabel}
-                    </label>
-                    <input
+                  <FormField id="rule-name" label={ta.ruleNameLabel} required>
+                    <Input
                       type="text"
                       required
                       value={ruleName}
                       onChange={(e) => setRuleName(e.target.value)}
                       placeholder={ta.ruleNamePlaceholder}
-                      className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                     />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-[#334155]">
-                      {ta.taskCategoryLabel}
-                    </label>
-                    <select
+                  </FormField>
+                  <FormField id="rule-category" label={ta.taskCategoryLabel}>
+                    <Select
                       value={ruleCategory}
                       onChange={(e) =>
                         setRuleCategory(e.target.value as WorkflowDomainCategory)
                       }
-                      className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                     >
                       {CATEGORIES.map((c) => (
                         <option key={c} value={c}>
                           {ta.categoryLabels[c]}
                         </option>
                       ))}
-                    </select>
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="mb-1 block text-xs font-medium text-[#334155]">
-                      {ta.ruleConditionLabel}
-                    </label>
-                    <input
+                    </Select>
+                  </FormField>
+                  <FormField
+                    id="rule-condition"
+                    label={ta.ruleConditionLabel}
+                    required
+                    className="md:col-span-2"
+                  >
+                    <Input
                       type="text"
                       required
                       value={ruleCondition}
                       onChange={(e) => setRuleCondition(e.target.value)}
                       placeholder={ta.ruleConditionPlaceholder}
-                      className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                     />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-[#334155]">
-                      {ta.ruleFirstRoleLabel}
-                    </label>
-                    <input
+                  </FormField>
+                  <FormField
+                    id="rule-first-role"
+                    label={ta.ruleFirstRoleLabel}
+                    required
+                  >
+                    <Input
                       type="text"
                       required
                       value={ruleFirstRole}
                       onChange={(e) => setRuleFirstRole(e.target.value)}
-                      className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                     />
-                  </div>
+                  </FormField>
                   <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-[#334155]">
-                        {ta.ruleSecondRoleLabel}
-                      </label>
-                      <input
+                    <FormField
+                      id="rule-second-role"
+                      label={ta.ruleSecondRoleLabel}
+                    >
+                      <Input
                         type="text"
                         value={ruleSecondRole}
                         onChange={(e) => setRuleSecondRole(e.target.value)}
-                        className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                       />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-[#334155]">
-                        {ta.ruleSlaLabel}
-                      </label>
-                      <input
+                    </FormField>
+                    <FormField id="rule-sla" label={ta.ruleSlaLabel}>
+                      <Input
                         type="number"
                         min={1}
                         max={720}
                         value={ruleSlaHours}
                         onChange={(e) => setRuleSlaHours(e.target.value)}
-                        className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                       />
-                    </div>
+                    </FormField>
                   </div>
                   <div className="md:col-span-2 flex justify-end gap-2">
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
                       onClick={() => setShowRuleForm(false)}
                     >
@@ -1579,6 +1479,7 @@ export function TasksApprovalsPage({
                     </Button>
                     <Button
                       type="submit"
+                      variant="primary"
                       size="sm"
                       disabled={busyAction === 'create-rule'}
                     >
@@ -1591,35 +1492,28 @@ export function TasksApprovalsPage({
           )}
 
           <Card>
-            <CardContent className="p-0 divide-y divide-[#E2E8F0]">
+            <CardContent className="p-0 divide-y divide-[var(--border-subtle)]">
               {snapshot.rules.map((rule) => (
                 <div key={rule.id} className="p-5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-mono font-semibold text-[#0F2942]">
+                    <div className="flex flex-wrap items-center gap-2 type-caption">
+                      <span className="font-mono font-semibold text-[var(--primary)]">
                         {rule.code}
                       </span>
-                      <span className="text-[#94A3B8]">·</span>
-                      <span className="text-[#475569]">
-                        {ta.categoryLabels[rule.category]}
-                      </span>
-                      <span className="text-[#94A3B8]">·</span>
-                      <span
-                        className={`font-semibold ${
-                          rule.enabled ? 'text-[#059669]' : 'text-[#64748B]'
-                        }`}
-                      >
-                        {rule.enabled ? ta.ruleActive : ta.rulePaused}
-                      </span>
+                      <span>·</span>
+                      <span>{ta.categoryLabels[rule.category]}</span>
+                      <StatusBadge
+                        status={rule.enabled ? 'verified' : 'unknown'}
+                        label={rule.enabled ? ta.ruleActive : ta.rulePaused}
+                      />
                     </div>
 
                     <Button
                       type="button"
                       size="sm"
-                      variant="outline"
+                      variant="ghost"
                       onClick={() => handleToggleRule(rule.id, rule.enabled)}
                       disabled={busyAction === `rule:${rule.id}`}
-                      className="whitespace-nowrap shrink-0"
                     >
                       {rule.enabled ? (
                         <Pause className="h-3.5 w-3.5" />
@@ -1632,20 +1526,20 @@ export function TasksApprovalsPage({
                     </Button>
                   </div>
 
-                  <div className="text-sm font-semibold text-[#0F172A]">
+                  <div className="type-section-title">
                     {locale === 'ar' ? rule.nameAr : rule.name}
                   </div>
-                  <p className="text-xs text-[#475569] leading-relaxed">
+                  <p className="type-caption text-[var(--text-secondary)] leading-relaxed">
                     {locale === 'ar'
                       ? rule.triggerConditionAr
                       : rule.triggerCondition}
                   </p>
 
-                  <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#64748B] pt-1">
+                  <div className="flex flex-wrap items-center gap-4 type-caption pt-1">
                     {rule.steps.map((step) => (
                       <span key={step.stepOrder} className="font-medium">
                         {ta.stageProgressPrefix} {step.stepOrder}:{' '}
-                        <strong className="text-[#0F172A]">
+                        <strong className="text-[var(--text-primary)]">
                           {locale === 'ar' ? step.roleLabelAr : step.roleLabel}
                         </strong>{' '}
                         <span className="font-mono tabular-nums">
@@ -1666,8 +1560,8 @@ export function TasksApprovalsPage({
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
-              <History className="h-4 w-4 text-[#0F2942]" />
-              <CardTitle className="text-sm">{ta.auditTitle}</CardTitle>
+              <History className="h-4 w-4 text-[var(--primary)]" />
+              <CardTitle>{ta.auditTitle}</CardTitle>
             </div>
             <CardDescription>{snapshot.prototypeNotice}</CardDescription>
           </CardHeader>
@@ -1675,32 +1569,30 @@ export function TasksApprovalsPage({
             {snapshot.auditEvents.length === 0 ? (
               <EmptyState title={ta.auditEmpty} />
             ) : (
-              <div className="divide-y divide-[#E2E8F0]">
+              <div className="divide-y divide-[var(--border-subtle)]">
                 {snapshot.auditEvents.map((ev) => (
                   <div key={ev.id} className="px-5 py-3.5 space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 type-caption">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono font-semibold text-[#0F2942]">
+                        <span className="font-mono font-semibold text-[var(--primary)]">
                           {ev.referenceCode}
                         </span>
-                        <span className="text-[#94A3B8]">·</span>
-                        <span className="font-medium text-[#334155]">
+                        <span>·</span>
+                        <span className="font-medium text-[var(--text-primary)]">
                           {ev.actorLabel}
                         </span>
-                        <span className="text-[#94A3B8]">·</span>
-                        <span className="font-mono text-[11px] text-[#64748B]">
-                          {ev.eventType}
-                        </span>
+                        <span>·</span>
+                        <span className="font-mono">{ev.eventType}</span>
                       </div>
-                      <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
+                      <span className="font-mono tabular-nums">
                         {formatTimestamp(ev.timestampIso)}
                       </span>
                     </div>
-                    <p className="text-xs text-[#0F172A]">{ev.summary}</p>
+                    <p className="type-caption text-[var(--text-primary)]">
+                      {ev.summary}
+                    </p>
                     {ev.decisionNote && (
-                      <p className="text-[11px] text-[#475569]">
-                        Note: {ev.decisionNote}
-                      </p>
+                      <p className="type-caption">Note: {ev.decisionNote}</p>
                     )}
                   </div>
                 ))}

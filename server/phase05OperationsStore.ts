@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import {
+  DEFAULT_COMPANY_ID,
+  getActiveServerCompanyId,
+  readScopedStoreFile,
+  writeScopedStoreFile,
+} from './companyScope';
 import { DataClassificationMode } from '../src/types/hermes';
 import {
   ColdInventoryLot,
@@ -21,8 +25,7 @@ import { getSupplyChainSnapshot } from './supplyChainStore';
 import { getSystemRuntimeSettingsPayload } from './systemSettingsStore';
 import { createCustomApprovalRequest } from './workflowEngineStore';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const STORE_PATH = path.join(DATA_DIR, 'phase05-operations.json');
+const STORE_FILE = 'phase05-operations.json';
 
 interface PersistedPhase05Store {
   batches: ProductionBatchRecord[];
@@ -69,7 +72,128 @@ function addDaysIso(days: number): string {
   return new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10);
 }
 
-function createSeedData(): PersistedPhase05Store {
+function createNileTradingSeedData(): PersistedPhase05Store {
+  const now = new Date().toISOString();
+  return {
+    batches: [],
+    coldRooms: [
+      {
+        id: 'cr-nvft-suez-01',
+        roomCode: 'CR-SUZ-01',
+        roomName: '10th of Ramadan Consolidation Chiller',
+        facilityName: '10th of Ramadan Hub',
+        targetTempC: 5.0,
+        currentTempC: 5.1,
+        relativeHumidityPct: 86,
+        capacityMt: 120,
+        status: 'nominal',
+        lastReadingIso: now,
+      },
+    ],
+    inventoryLots: [
+      {
+        id: 'inv-nvft-201',
+        inventoryCode: 'NVFT-INV-201',
+        category: 'finished_produce',
+        coldRoomId: 'cr-nvft-suez-01',
+        coldRoomCode: 'CR-SUZ-01',
+        sourceBatchCode: 'TRADING-PO-508',
+        traceLotCode: 'NVFT-LOT-201',
+        productName: 'Pomegranates',
+        variety: 'Wonderful',
+        packagingSpec: '5kg Open-Top Carton',
+        totalQuantityKg: 14000,
+        reservedQuantityKg: 0,
+        availableQuantityKg: 14000,
+        palletCount: 20,
+        shelfLifeDaysRemaining: 28,
+        reservedForOrderCode: null,
+        healthStatus: 'fresh',
+        isDemoData: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    movements: [],
+    documentPackets: [
+      {
+        id: 'pkt-nvft-201',
+        packetCode: 'NVFT-DOC-201',
+        linkedOrderCode: 'NVFT-ORD-201',
+        linkedShipmentCode: 'NVFT-SHP-201',
+        buyerName: 'Marseille Primeurs Méditerranée SAS',
+        buyerCountry: 'France',
+        destinationPort: 'Marseille Fos Terminal (FRMRS)',
+        incoterm: 'CIF',
+        paymentTerm: 'CAD',
+        commercialInvoiceNumber: 'NVFT-CI-201',
+        packingListNumber: 'NVFT-PL-201',
+        invoiceTotalUsd: 24500,
+        commercialInvoiceReady: true,
+        packingListReady: true,
+        phytoStatus: 'issued',
+        originEur1Status: 'stamped',
+        lcClauseCheckNote: 'EUR.1 movement certificate stamped for Marseille Fos arrival.',
+        status: 'approved_final',
+        approvedBy: 'Nadia El-Shazly',
+        approvedAt: now,
+        isDemoData: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    shipments: [
+      {
+        id: 'shp-nvft-201',
+        shipmentCode: 'NVFT-SHP-201',
+        bookingRef: 'CMA-BKG-2026-7721',
+        freightMode: 'sea_reefer_40hc',
+        carrierName: 'CMA CGM',
+        vesselOrFlight: 'CMA CGM Marco Polo',
+        containerOrAwbNumber: 'CMAU 772104-9',
+        originPort: 'Alexandria Dekheila (EGALY)',
+        destinationPort: 'Marseille Fos Terminal (FRMRS)',
+        destinationCountry: 'France',
+        buyerName: 'Marseille Primeurs Méditerranée SAS',
+        linkedOrderCode: 'NVFT-ORD-201',
+        linkedPacketId: 'pkt-nvft-201',
+        linkedPacketCode: 'NVFT-DOC-201',
+        allocatedInventoryIds: ['inv-nvft-201'],
+        totalNetWeightKg: 14000,
+        reeferTempSetpointC: 5.0,
+        ventilationCbmPerHr: 20,
+        etdDate: addDaysIso(4),
+        etaDate: addDaysIso(10),
+        milestoneStatus: 'booked',
+        notes: 'NVFT trading reefer booking (14 MT packed Pomegranates).',
+        isDemoData: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+  };
+}
+
+function createSeedData(
+  companyId = getActiveServerCompanyId()
+): PersistedPhase05Store {
+  if (companyId === DEFAULT_COMPANY_ID) {
+    return createDeltaHorizonSeedData();
+  }
+  if (companyId === 'cmp-nile-trading') {
+    return createNileTradingSeedData();
+  }
+  return {
+    batches: [],
+    coldRooms: [],
+    inventoryLots: [],
+    movements: [],
+    documentPackets: [],
+    shipments: [],
+  };
+}
+
+function createDeltaHorizonSeedData(): PersistedPhase05Store {
   const now = new Date().toISOString();
 
   const coldRooms: ColdRoomUnit[] = [
@@ -342,16 +466,16 @@ function createSeedData(): PersistedPhase05Store {
 }
 
 async function readStore(): Promise<PersistedPhase05Store> {
+  const companyId = getActiveServerCompanyId();
   try {
-    const raw = await fs.readFile(STORE_PATH, 'utf8');
+    const raw = await readScopedStoreFile(STORE_FILE, companyId);
     const parsed = JSON.parse(raw) as Partial<PersistedPhase05Store>;
-    const seed = createSeedData();
+    const seed = createSeedData(companyId);
     return {
       batches: Array.isArray(parsed.batches) ? parsed.batches : seed.batches,
-      coldRooms:
-        Array.isArray(parsed.coldRooms) && parsed.coldRooms.length > 0
-          ? parsed.coldRooms
-          : seed.coldRooms,
+      coldRooms: Array.isArray(parsed.coldRooms)
+        ? parsed.coldRooms
+        : seed.coldRooms,
       inventoryLots: Array.isArray(parsed.inventoryLots)
         ? parsed.inventoryLots
         : seed.inventoryLots,
@@ -367,19 +491,19 @@ async function readStore(): Promise<PersistedPhase05Store> {
     };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      const seed = createSeedData();
-      await writeStore(seed);
+      const seed = createSeedData(companyId);
+      await writeStore(seed, companyId);
       return seed;
     }
     throw err;
   }
 }
 
-async function writeStore(data: PersistedPhase05Store): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(data, null, 2), 'utf8');
-  await fs.rename(tempPath, STORE_PATH);
+async function writeStore(
+  data: PersistedPhase05Store,
+  companyId = getActiveServerCompanyId()
+): Promise<void> {
+  await writeScopedStoreFile(STORE_FILE, JSON.stringify(data, null, 2), companyId);
 }
 
 function appendMovement(

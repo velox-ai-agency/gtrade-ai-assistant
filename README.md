@@ -146,11 +146,29 @@ npm start
 
 ---
 
-## Connectors Currently Operating as Prototype / Manual in This Version
+## Counterparty Due Diligence Module (`POST /due-diligence`)
 
-To preserve strict operational transparency, the following external integrations are **not** connected to third-party commercial feeds yet and operate on manual analyst input, internal rules, or clearly labeled demonstration data:
+Runs 6 parallel verification checks (`150s` total budget, `30s` per check, one failure never blocks the others) with timeout + single retry on every external call, 30-day raw response caching in `.data/due-diligence/cache/`, and full source audit logging:
 
-1. **Buyer Due Diligence External Registries** (Corporate Registry APIs, Customs Bill-of-Lading feeds, Credit Bureaus, EU/OFAC/UN Sanctions APIs, Adverse Media APIs, SMTP/MX email verification): Run as **Demo Simulation** rules inside the Due Diligence Workspace; analysts record verified findings via **Add Evidence Manually**.
+1. **Sanctions** (`OFAC SDN`, `OFAC non-SDN`, `US Consolidated Screening List`, `UN`, `EU`, `UK OFSI`, `US UFLPA`): exact, normalized, and token similarity `>= 0.8` matching (short names match exact-only), with list version/date tracking.
+2. **Domain**: WHOIS TCP with RDAP fallback (`creationDate`, `registrar`, `expiryDate`, `ageInMonths`).
+3. **Email**: DNS MX lookup, free/disposable provider detection, corporate vs. personal classification, email vs. site domain comparison.
+4. **Web**: public domain resolution (with private/loopback IP protection), valid HTTPS, claimed products text check, contact page detection, tech stack fingerprints.
+5. **Registries**: GLEIF LEI, EU VIES VAT, and OpenCorporates (optional `OPENCORPORATES_API_KEY`).
+6. **Risk News**: GDELT Doc 2.0 search for fraud, lawsuits, bankruptcy, and sanctions mentions over the last 24 months.
+
+### Sanctions Seed, Daily Refresh & Mocked Tests
+```bash
+npm run seed:sanctions       # Initial download of all 7 sanctions lists into .data/due-diligence/sanctions/
+npm run refresh:sanctions    # Daily cron/CLI runner (server also schedules automatic 24h refresh)
+npm run test:due-diligence   # Mocked test suite covering all 6 checks, caching, retries, scoring & endpoint validation
+```
+
+---
+
+## Remaining Manual / Prototype Feeds
+
+1. **Customs Bill-of-Lading & Paid Credit Bureaus** (ImportYeti/Panjiva, Dun & Bradstreet/Creditsafe): Remain manual analyst evidence entries inside the Due Diligence Workspace unless third-party commercial feeds are connected.
 2. **Market & Trade Intelligence Feeds** (Port customs telemetry, live freight/FX market data feeds): Use curated baseline datasets combined with AI synthesis where explicitly labeled.
 
 ---

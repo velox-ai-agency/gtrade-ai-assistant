@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import {
+  getActiveServerCompanyId,
+  readScopedStoreFile,
+  writeScopedStoreFile,
+} from './companyScope';
 import {
   AgentTaskRunRecord,
   AiPromptPolicySettings,
@@ -20,8 +23,7 @@ import {
   validateExternalAiBaseUrl,
 } from './systemSettingsStore';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const STORE_PATH = path.join(DATA_DIR, 'phase07-intelligence.json');
+const STORE_FILE = 'phase07-intelligence.json';
 
 interface PersistedPhase07Data {
   agents: SpecialistAgentProfile[];
@@ -233,8 +235,9 @@ function createSeedData(): PersistedPhase07Data {
 }
 
 async function readStore(): Promise<PersistedPhase07Data> {
+  const companyId = getActiveServerCompanyId();
   try {
-    const raw = await fs.readFile(STORE_PATH, 'utf8');
+    const raw = await readScopedStoreFile(STORE_FILE, companyId);
     const parsed = JSON.parse(raw) as Partial<PersistedPhase07Data>;
     const seed = createSeedData();
     return {
@@ -254,18 +257,18 @@ async function readStore(): Promise<PersistedPhase07Data> {
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
       const seed = createSeedData();
-      await writeStore(seed);
+      await writeStore(seed, companyId);
       return seed;
     }
     throw err;
   }
 }
 
-async function writeStore(data: PersistedPhase07Data): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(data, null, 2), 'utf8');
-  await fs.rename(tempPath, STORE_PATH);
+async function writeStore(
+  data: PersistedPhase07Data,
+  companyId = getActiveServerCompanyId()
+): Promise<void> {
+  await writeScopedStoreFile(STORE_FILE, JSON.stringify(data, null, 2), companyId);
 }
 
 function hasWebhookSigningSecret(): boolean {

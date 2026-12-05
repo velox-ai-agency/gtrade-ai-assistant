@@ -16,21 +16,15 @@ import {
   detectDuplicateLeads,
 } from '../../services/riskAndQualificationEngine';
 import { Locale } from '../../types/domain';
-import { QualificationStatus, RiskLevel, SavedLeadFilter } from '../../types/leadIntelligence';
+import { Lead, QualificationStatus, RiskLevel, SavedLeadFilter } from '../../types/leadIntelligence';
 import { ModuleId } from '../../types/navigation';
 import { Button } from '../ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Card, CardContent } from '../ui/card';
+import { DataTable, DataTableColumn } from '../ui/data-table';
 import { ConfirmDialog } from '../ui/dialog';
 import { Input } from '../ui/input';
 import { Select } from '../ui/select';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '../ui/table';
+import { StatusBadge } from '../ui/status-badge';
 import { LeadModuleShell, RiskIndicator } from './LeadModuleShell';
 
 interface LeadsDatabasePageProps {
@@ -167,6 +161,202 @@ export function LeadsDatabasePage({
     setPage(1);
   };
 
+  const columns: DataTableColumn<Lead>[] = [
+    {
+      id: 'select',
+      hideOnMobile: true,
+      header: (
+        <input
+          type="checkbox"
+          aria-label="Select page leads"
+          checked={
+            paginatedLeads.length > 0 &&
+            paginatedLeads.every((l) => selectedIds.includes(l.id))
+          }
+          onChange={(e) =>
+            setSelectedIds(
+              e.target.checked ? paginatedLeads.map((l) => l.id) : []
+            )
+          }
+        />
+      ),
+      render: (lead) => (
+        <input
+          type="checkbox"
+          checked={selectedIds.includes(lead.id)}
+          onChange={() =>
+            setSelectedIds((prev) =>
+              prev.includes(lead.id)
+                ? prev.filter((id) => id !== lead.id)
+                : [...prev, lead.id]
+            )
+          }
+          aria-label={`Select ${lead.leadCode}`}
+        />
+      ),
+    },
+    {
+      id: 'leadCode',
+      mobileLabel: 'Lead ID',
+      header: (
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 font-semibold"
+          onClick={() => {
+            setSortBy('leadCode');
+            setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+          }}
+        >
+          <span>Lead ID</span>
+          <ArrowUpDown className="h-3 w-3" />
+        </button>
+      ),
+      cellClassName: 'font-mono type-caption font-semibold text-[var(--text-secondary)] tabular-nums',
+      render: (lead) => lead.leadCode,
+    },
+    {
+      id: 'companyName',
+      mobileLabel: locale === 'ar' ? 'الشركة والدولة' : 'Company & Country',
+      header: (
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 font-semibold"
+          onClick={() => {
+            setSortBy('companyName');
+            setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+          }}
+        >
+          <span>{locale === 'ar' ? 'الشركة والدولة' : 'Company & Country'}</span>
+          <ArrowUpDown className="h-3 w-3" />
+        </button>
+      ),
+      render: (lead) => {
+        const company = state.companies.find((c) => c.id === lead.buyerCompanyId);
+        const isAiUnverified =
+          lead.dueDiligenceStatus === 'not_started' &&
+          (lead.leadSourceName.toLowerCase().includes('ai') ||
+            company?.businessActivity.provenance === 'ai_inference');
+        return (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onViewCompany(lead.id)}
+                className="text-start font-semibold text-[var(--text-primary)] hover:text-[var(--primary)] hover:underline"
+              >
+                {lead.companyName}
+              </button>
+              {isAiUnverified && (
+                <StatusBadge
+                  status="review"
+                  label={t.dashboard.decisions.unverifiedTag}
+                />
+              )}
+            </div>
+            <div className="type-caption text-[var(--text-muted)]">{lead.country}</div>
+          </div>
+        );
+      },
+    },
+    {
+      id: 'type',
+      header: locale === 'ar' ? 'الفئة والمنتجات' : 'Type & Products',
+      render: (lead) => (
+        <div>
+          <div className="text-[var(--text-primary)]">
+            {t.leadIntel.buyerCategories[lead.buyerType]}
+          </div>
+          <div className="type-caption text-[var(--text-muted)]">
+            {lead.productInterests.join(', ')}
+          </div>
+        </div>
+      ),
+    },
+    ...(visibleCols.leadSource
+      ? [
+          {
+            id: 'leadSource',
+            header: locale === 'ar' ? 'المصدر' : 'Source',
+            cellClassName: 'type-caption text-[var(--text-secondary)] max-w-[160px] truncate',
+            render: (lead: Lead) => lead.leadSourceName,
+          },
+        ]
+      : []),
+    {
+      id: 'salesperson',
+      header: locale === 'ar' ? 'المسؤول' : 'Salesperson',
+      cellClassName: 'type-caption text-[var(--text-secondary)]',
+      render: (lead) => lead.assignedSalesperson,
+    },
+    ...(visibleCols.researchStatus
+      ? [
+          {
+            id: 'researchStatus',
+            header: locale === 'ar' ? 'البحث والفحص' : 'Research & DD',
+            render: (lead: Lead) => (
+              <div className="type-caption">
+                <div className="font-medium text-[var(--text-primary)]">
+                  {t.leadIntel.researchStatuses[lead.researchStatus]}
+                </div>
+                <div className="text-[var(--text-muted)]">
+                  {t.leadIntel.caseStatuses[lead.dueDiligenceStatus]}
+                </div>
+              </div>
+            ),
+          },
+        ]
+      : []),
+    {
+      id: 'risk',
+      header: locale === 'ar' ? 'المخاطر' : 'Risk',
+      render: (lead) => <RiskIndicator level={lead.riskLevel} locale={locale} />,
+    },
+    {
+      id: 'priority',
+      header: locale === 'ar' ? 'الأولوية والتأهيل' : 'Priority & Qualification',
+      render: (lead) => (
+        <div className="type-caption">
+          <div className="font-semibold text-[var(--text-primary)]">
+            {t.leadIntel.priorityTiers[lead.commercialPriority]}
+          </div>
+          <div className="text-[var(--text-muted)]">
+            {t.leadIntel.qualificationStatuses[lead.qualificationStatus]}
+          </div>
+        </div>
+      ),
+    },
+    ...(visibleCols.lastContact
+      ? [
+          {
+            id: 'lastContact',
+            header: locale === 'ar' ? 'آخر تواصل' : 'Last Contact',
+            cellClassName: 'font-mono type-caption text-[var(--text-muted)] tabular-nums',
+            render: (lead: Lead) => lead.lastContactAt ?? '—',
+          },
+        ]
+      : []),
+    ...(visibleCols.nextFollowUp
+      ? [
+          {
+            id: 'nextFollowUp',
+            header: locale === 'ar' ? 'المتابعة القادمة' : 'Next Follow-Up',
+            cellClassName: 'font-mono type-caption text-[var(--text-muted)] tabular-nums',
+            render: (lead: Lead) => lead.nextFollowUpAt ?? '—',
+          },
+        ]
+      : []),
+    ...(visibleCols.createdDate
+      ? [
+          {
+            id: 'createdDate',
+            header: locale === 'ar' ? 'تاريخ الإنشاء' : 'Created',
+            cellClassName: 'font-mono type-caption text-[var(--text-muted)] tabular-nums',
+            render: (lead: Lead) => lead.createdAt,
+          },
+        ]
+      : []),
+  ];
+
   return (
     <LeadModuleShell
       locale={locale}
@@ -177,7 +367,7 @@ export function LeadsDatabasePage({
       actions={
         <>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
             onClick={() => setShowDuplicatesModal(true)}
           >
@@ -189,7 +379,7 @@ export function LeadsDatabasePage({
             </span>
           </Button>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
             onClick={() => setShowColumnsPopover((v) => !v)}
           >
@@ -206,31 +396,34 @@ export function LeadsDatabasePage({
       {/* Saved Filters & Column Customizer */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-semibold text-[#64748B]">
+          <span className="type-caption font-semibold text-[var(--text-muted)]">
             {locale === 'ar' ? 'فلاتر محفوظة:' : 'Saved Views:'}
           </span>
           {state.savedFilters.map((sf) => (
-            <button
+            <Button
               key={sf.id}
               type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => applySavedFilter(sf)}
-              className="rounded border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#334155] hover:bg-[#F1F5F9]"
             >
               {sf.name}
-            </button>
+            </Button>
           ))}
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={handleSaveCurrentFilter}
-            className="inline-flex items-center gap-1 rounded border border-dashed border-[#CBD5E1] px-2.5 py-1 text-[11px] font-medium text-[#0D9488] hover:bg-[#ECFDF5]"
+            className="text-[var(--primary)]"
           >
-            <BookmarkCheck className="h-3 w-3" />
+            <BookmarkCheck className="h-3.5 w-3.5" />
             <span>{locale === 'ar' ? 'حفظ الفلتر الحالي' : 'Save Current View'}</span>
-          </button>
+          </Button>
         </div>
 
         {showColumnsPopover && (
-          <div className="flex flex-wrap items-center gap-3 rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 type-caption text-[var(--text-primary)]">
             {(Object.keys(visibleCols) as OptionalColumnKey[]).map((key) => (
               <label key={key} className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
@@ -252,7 +445,7 @@ export function LeadsDatabasePage({
         <CardContent className="p-4 space-y-3">
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
             <div className="relative lg:col-span-2">
-              <Search className="pointer-events-none absolute top-2.5 start-3 h-4 w-4 text-[#94A3B8]" />
+              <Search className="pointer-events-none absolute top-3 start-3 h-4 w-4 text-[var(--text-muted)]" />
               <Input
                 value={search}
                 onChange={(e) => {
@@ -319,8 +512,8 @@ export function LeadsDatabasePage({
           </div>
 
           {selectedIds.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs">
-              <span className="font-semibold text-[#0F172A] tabular-nums">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2 type-caption">
+              <span className="font-semibold text-[var(--text-primary)] tabular-nums">
                 {selectedIds.length} {locale === 'ar' ? 'سجل محدد' : 'leads selected'}
               </span>
               <div className="flex flex-wrap items-center gap-2">
@@ -335,7 +528,7 @@ export function LeadsDatabasePage({
                   ))}
                 </Select>
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => {
                     onAssignSalesperson(selectedIds, assignTo);
@@ -351,174 +544,28 @@ export function LeadsDatabasePage({
         </CardContent>
       </Card>
 
-      {/* Main Table */}
-      <Card>
+      {/* Main Dense Table / Mobile Cards */}
+      <Card className="overflow-hidden">
         <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-10">
-                  <input
-                    type="checkbox"
-                    aria-label="Select page leads"
-                    checked={
-                      paginatedLeads.length > 0 &&
-                      paginatedLeads.every((l) => selectedIds.includes(l.id))
-                    }
-                    onChange={(e) =>
-                      setSelectedIds(
-                        e.target.checked ? paginatedLeads.map((l) => l.id) : []
-                      )
-                    }
-                  />
-                </TableHead>
-                <TableHead>
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1 font-semibold"
-                    onClick={() => {
-                      setSortBy('leadCode');
-                      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-                    }}
-                  >
-                    <span>Lead ID</span>
-                    <ArrowUpDown className="h-3 w-3" />
-                  </button>
-                </TableHead>
-                <TableHead>
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1 font-semibold"
-                    onClick={() => {
-                      setSortBy('companyName');
-                      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-                    }}
-                  >
-                    <span>{locale === 'ar' ? 'الشركة والدولة' : 'Company & Country'}</span>
-                    <ArrowUpDown className="h-3 w-3" />
-                  </button>
-                </TableHead>
-                <TableHead>{locale === 'ar' ? 'الفئة والمنتجات' : 'Type & Products'}</TableHead>
-                {visibleCols.leadSource && (
-                  <TableHead>{locale === 'ar' ? 'المصدر' : 'Source'}</TableHead>
-                )}
-                <TableHead>{locale === 'ar' ? 'المسؤول' : 'Salesperson'}</TableHead>
-                {visibleCols.researchStatus && (
-                  <TableHead>{locale === 'ar' ? 'البحث والفحص' : 'Research & DD'}</TableHead>
-                )}
-                <TableHead>{locale === 'ar' ? 'المخاطر' : 'Risk'}</TableHead>
-                <TableHead>{locale === 'ar' ? 'الأولوية والتأهيل' : 'Priority & Qualification'}</TableHead>
-                {visibleCols.lastContact && (
-                  <TableHead>{locale === 'ar' ? 'آخر تواصل' : 'Last Contact'}</TableHead>
-                )}
-                {visibleCols.nextFollowUp && (
-                  <TableHead>{locale === 'ar' ? 'المتابعة القادمة' : 'Next Follow-Up'}</TableHead>
-                )}
-                {visibleCols.createdDate && (
-                  <TableHead>{locale === 'ar' ? 'تاريخ الإنشاء' : 'Created'}</TableHead>
-                )}
-                <TableHead className="text-end">{locale === 'ar' ? 'إجراء' : 'Action'}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {paginatedLeads.map((lead) => (
-                <TableRow key={lead.id}>
-                  <TableCell>
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.includes(lead.id)}
-                      onChange={() =>
-                        setSelectedIds((prev) =>
-                          prev.includes(lead.id)
-                            ? prev.filter((id) => id !== lead.id)
-                            : [...prev, lead.id]
-                        )
-                      }
-                      aria-label={`Select ${lead.leadCode}`}
-                    />
-                  </TableCell>
-                  <TableCell className="font-mono text-xs font-semibold text-[#0F2942] tabular-nums">
-                    {lead.leadCode}
-                  </TableCell>
-                  <TableCell>
-                    <button
-                      type="button"
-                      onClick={() => onViewCompany(lead.id)}
-                      className="text-start font-semibold text-[#0F172A] hover:text-[#0D9488] hover:underline"
-                    >
-                      {lead.companyName}
-                    </button>
-                    <div className="text-[11px] text-[#64748B]">{lead.country}</div>
-                  </TableCell>
-                  <TableCell className="text-xs">
-                    <div className="text-[#0F172A]">
-                      {t.leadIntel.buyerCategories[lead.buyerType]}
-                    </div>
-                    <div className="text-[11px] text-[#64748B]">
-                      {lead.productInterests.join(', ')}
-                    </div>
-                  </TableCell>
-                  {visibleCols.leadSource && (
-                    <TableCell className="text-[11px] text-[#475569] max-w-[160px] truncate">
-                      {lead.leadSourceName}
-                    </TableCell>
-                  )}
-                  <TableCell className="text-xs text-[#334155]">
-                    {lead.assignedSalesperson}
-                  </TableCell>
-                  {visibleCols.researchStatus && (
-                    <TableCell className="text-[11px]">
-                      <div className="font-medium text-[#0F172A]">
-                        {t.leadIntel.researchStatuses[lead.researchStatus]}
-                      </div>
-                      <div className="text-[#64748B]">
-                        {t.leadIntel.caseStatuses[lead.dueDiligenceStatus]}
-                      </div>
-                    </TableCell>
-                  )}
-                  <TableCell>
-                    <RiskIndicator level={lead.riskLevel} locale={locale} />
-                  </TableCell>
-                  <TableCell className="text-xs">
-                    <div className="font-semibold text-[#0F2942]">
-                      {t.leadIntel.priorityTiers[lead.commercialPriority]}
-                    </div>
-                    <div className="text-[11px] text-[#64748B]">
-                      {t.leadIntel.qualificationStatuses[lead.qualificationStatus]}
-                    </div>
-                  </TableCell>
-                  {visibleCols.lastContact && (
-                    <TableCell className="font-mono text-[11px] text-[#475569] tabular-nums">
-                      {lead.lastContactAt ?? '—'}
-                    </TableCell>
-                  )}
-                  {visibleCols.nextFollowUp && (
-                    <TableCell className="font-mono text-[11px] text-[#475569] tabular-nums">
-                      {lead.nextFollowUpAt ?? '—'}
-                    </TableCell>
-                  )}
-                  {visibleCols.createdDate && (
-                    <TableCell className="font-mono text-[11px] text-[#475569] tabular-nums">
-                      {lead.createdAt}
-                    </TableCell>
-                  )}
-                  <TableCell className="text-end">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => onStartDueDiligence(lead.id)}
-                    >
-                      <ShieldAlert className="h-3.5 w-3.5" />
-                      <span>{locale === 'ar' ? 'فحص' : 'DD Case'}</span>
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <DataTable
+            data={paginatedLeads}
+            columns={columns}
+            getRowKey={(lead) => lead.id}
+            actionsHeader={locale === 'ar' ? 'إجراء' : 'Action'}
+            renderRowActions={(lead) => (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onStartDueDiligence(lead.id)}
+              >
+                <ShieldAlert className="h-3.5 w-3.5" />
+                <span>{locale === 'ar' ? 'فحص' : 'DD Case'}</span>
+              </Button>
+            )}
+          />
 
           {/* Pagination */}
-          <div className="flex items-center justify-between border-t border-[#E2E8F0] px-4 py-3 text-xs text-[#64748B]">
+          <div className="flex items-center justify-between border-t border-[var(--border-subtle)] px-4 py-3 type-caption text-[var(--text-muted)]">
             <span className="tabular-nums">
               {locale === 'ar'
                 ? `صفحة ${safePage} من ${totalPages} (${filteredLeads.length} سجل)`
@@ -526,7 +573,7 @@ export function LeadsDatabasePage({
             </span>
             <div className="flex items-center gap-2">
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 disabled={safePage <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
@@ -534,7 +581,7 @@ export function LeadsDatabasePage({
                 {locale === 'ar' ? 'السابق' : 'Previous'}
               </Button>
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 disabled={safePage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
@@ -560,7 +607,7 @@ export function LeadsDatabasePage({
         onCancel={() => setShowDuplicatesModal(false)}
       >
         {duplicatePairs.length === 0 ? (
-          <p className="text-xs text-[#059669]">
+          <p className="type-caption text-[var(--status-verified-fg)]">
             {locale === 'ar'
               ? 'لا توجد سجلات مكررة مطابقة حالياً.'
               : 'No duplicate lead pairs detected under current rules.'}
@@ -570,14 +617,14 @@ export function LeadsDatabasePage({
             {duplicatePairs.map((pair) => (
               <div
                 key={`${pair.primaryLead.id}-${pair.duplicateLead.id}`}
-                className="rounded border border-[#E2E8F0] p-3 text-xs space-y-2"
+                className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] p-3 type-caption space-y-2"
               >
-                <div className="font-semibold text-[#0F172A]">
+                <div className="font-semibold text-[var(--text-primary)]">
                   {pair.primaryLead.leadCode} ↔ {pair.duplicateLead.leadCode}
                 </div>
-                <div className="text-[11px] text-[#475569]">
+                <div className="text-[var(--text-secondary)]">
                   {pair.primaryLead.companyName} · Matched by:{' '}
-                  <span className="font-semibold text-[#0D9488]">
+                  <span className="font-semibold text-[var(--primary)]">
                     {pair.matchedFields.join(', ')}
                   </span>
                 </div>

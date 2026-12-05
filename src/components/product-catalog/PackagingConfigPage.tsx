@@ -2,6 +2,7 @@ import { Box, Plus, X } from 'lucide-react';
 import * as React from 'react';
 import { useMemo, useState } from 'react';
 import { getTranslations } from '../../i18n';
+import { getActiveCompanyId } from '../../services/companyContext';
 import { ProductCatalogState } from '../../services/productCatalogService';
 import { Locale } from '../../types/domain';
 import { ModuleId } from '../../types/navigation';
@@ -66,8 +67,8 @@ export function PackagingConfigPage({
     const now = new Date().toISOString().slice(0, 10);
     onAddPackaging({
       id: `pkg-${Date.now()}`,
-      tenantId: 'tenant-nile-delta',
-      erpCompanyId: 'comp-egypt-hq',
+      tenantId: 'ten-001',
+      erpCompanyId: getActiveCompanyId(),
       packagingCode: packagingCode.trim() || `PKG-${state.packagingConfigs.length + 1}`,
       name: name.trim(),
       productId,

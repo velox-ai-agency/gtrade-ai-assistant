@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import {
+  DEFAULT_COMPANY_ID,
+  getActiveServerCompanyId,
+  readScopedStoreFile,
+  writeScopedStoreFile,
+} from './companyScope';
 import { DataClassificationMode } from '../src/types/hermes';
 import {
   CorridorAnalyticsRow,
@@ -21,8 +25,7 @@ import { getSupplyChainSnapshot } from './supplyChainStore';
 import { getSystemRuntimeSettingsPayload } from './systemSettingsStore';
 import { createCustomApprovalRequest } from './workflowEngineStore';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const STORE_PATH = path.join(DATA_DIR, 'phase06-operations.json');
+const STORE_FILE = 'phase06-operations.json';
 
 interface PersistedPhase06Store {
   traceChains: TraceabilityChainRecord[];
@@ -95,7 +98,112 @@ function computeCostMetrics(sheet: {
   };
 }
 
-function createSeedData(): PersistedPhase06Store {
+function createNileTradingSeedData(): PersistedPhase06Store {
+  const now = new Date().toISOString();
+  const cBase = {
+    netWeightKg: 14000,
+    quotedMarginPct: 16.5,
+    revenueUsd: 24500,
+    rawProcurementCostUsd: 14200,
+    packingLaborOverheadUsd: 0,
+    packagingMaterialsUsd: 0,
+    coldStorageLocalTransportUsd: 1650,
+    freightInsuranceFeesUsd: 3800,
+  };
+  return {
+    traceChains: [
+      {
+        id: 'trc-nvft-201',
+        traceCode: 'NVFT-TRC-201',
+        ggnNumber: 'GGN-4063061882101',
+        farmName: 'Assiut Growers Co-op',
+        farmBlockCode: 'ASSIUT-BLK-A',
+        poCode: 'PO-2026-508',
+        qcLotCode: 'NVFT-LOT-201',
+        batchCode: 'TRADING-PO-508',
+        inventoryCode: 'NVFT-INV-201',
+        packetCode: 'NVFT-DOC-201',
+        shipmentCode: 'NVFT-SHP-201',
+        containerOrAwb: 'CMAU 772104-9',
+        buyerName: 'Marseille Primeurs Méditerranée SAS',
+        destinationCountry: 'France',
+        productName: 'Pomegranates',
+        variety: 'Wonderful',
+        mrlLabRef: 'MRL-NVFT-2026-091',
+        mrlCompliant: true,
+        euUkRuleStatus: 'passed',
+        qrPayloadUri: 'https://trace.nilevalleyfood.example.invalid/lot/NVFT-TRC-201',
+        status: 'verified_complete',
+        lastAuditedAt: now,
+        notes: 'NVFT trading lot verified from Assiut contract packhouse to Marseille Fos.',
+        isDemoData: true,
+      },
+    ],
+    recallSimulations: [],
+    financeItems: [
+      {
+        id: 'fin-nvft-201',
+        entryCode: 'NVFT-AR-201',
+        direction: 'receivable_ar',
+        counterpartyName: 'Marseille Primeurs Méditerranée SAS',
+        referenceCode: 'NVFT-CI-201',
+        linkedShipmentCode: 'NVFT-SHP-201',
+        currency: 'EUR',
+        originalAmount: 22685,
+        fxRateToUsd: 1.08,
+        usdEquivalent: 24500,
+        settledUsd: 0,
+        outstandingUsd: 24500,
+        dueDate: addDaysIso(14),
+        paymentInstrument: 'CAD',
+        status: 'open',
+        notes: 'NVFT CAD invoice against Marseille Fos reefer dispatch.',
+        isDemoData: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    rebateClaims: [],
+    journalEntries: [],
+    costSheets: [
+      {
+        id: 'cst-nvft-201',
+        costSheetCode: 'NVFT-COST-201',
+        shipmentCode: 'NVFT-SHP-201',
+        linkedOrderCode: 'NVFT-ORD-201',
+        buyerName: 'Marseille Primeurs Méditerranée SAS',
+        destinationPort: 'Marseille Fos Terminal (FRMRS)',
+        productName: 'Pomegranates (Wonderful)',
+        ...cBase,
+        ...computeCostMetrics(cBase),
+        notes: 'Finished-packed trading purchase + ocean reefer freight.',
+        isDemoData: true,
+        updatedAt: now,
+      },
+    ],
+  };
+}
+
+function createSeedData(
+  companyId = getActiveServerCompanyId()
+): PersistedPhase06Store {
+  if (companyId === DEFAULT_COMPANY_ID) {
+    return createDeltaHorizonSeedData();
+  }
+  if (companyId === 'cmp-nile-trading') {
+    return createNileTradingSeedData();
+  }
+  return {
+    traceChains: [],
+    recallSimulations: [],
+    financeItems: [],
+    rebateClaims: [],
+    journalEntries: [],
+    costSheets: [],
+  };
+}
+
+function createDeltaHorizonSeedData(): PersistedPhase06Store {
   const now = new Date().toISOString();
 
   const traceChains: TraceabilityChainRecord[] = [
@@ -345,10 +453,11 @@ function createSeedData(): PersistedPhase06Store {
 }
 
 async function readStore(): Promise<PersistedPhase06Store> {
+  const companyId = getActiveServerCompanyId();
   try {
-    const raw = await fs.readFile(STORE_PATH, 'utf8');
+    const raw = await readScopedStoreFile(STORE_FILE, companyId);
     const parsed = JSON.parse(raw) as Partial<PersistedPhase06Store>;
-    const seed = createSeedData();
+    const seed = createSeedData(companyId);
     return {
       traceChains: Array.isArray(parsed.traceChains)
         ? parsed.traceChains
@@ -371,19 +480,19 @@ async function readStore(): Promise<PersistedPhase06Store> {
     };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      const seed = createSeedData();
-      await writeStore(seed);
+      const seed = createSeedData(companyId);
+      await writeStore(seed, companyId);
       return seed;
     }
     throw err;
   }
 }
 
-async function writeStore(data: PersistedPhase06Store): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(data, null, 2), 'utf8');
-  await fs.rename(tempPath, STORE_PATH);
+async function writeStore(
+  data: PersistedPhase06Store,
+  companyId = getActiveServerCompanyId()
+): Promise<void> {
+  await writeScopedStoreFile(STORE_FILE, JSON.stringify(data, null, 2), companyId);
 }
 
 function nextSeqCode(

@@ -11,6 +11,7 @@ import * as React from 'react';
 import { useMemo, useState } from 'react';
 import { EmptyState } from '../ui/states';
 import { getTranslations } from '../../i18n';
+import { getActiveCompanyId } from '../../services/companyContext';
 import { formatDateLabel } from '../../lib/utils';
 import {
   buildProductsCsv,
@@ -56,8 +57,8 @@ function createEmptyProductDraft(defaultCatId: string): Product {
   const now = new Date().toISOString().slice(0, 10);
   return {
     id: `prod-${Date.now()}`,
-    tenantId: 'tenant-nile-delta',
-    erpCompanyId: 'comp-egypt-hq',
+    tenantId: 'ten-001',
+    erpCompanyId: getActiveCompanyId(),
     internalCode: '',
     name: '',
     commercialName: '',

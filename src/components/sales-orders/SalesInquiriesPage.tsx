@@ -52,7 +52,10 @@ import {
 import { ModuleId } from '../../types/navigation';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { FormField } from '../ui/form-field';
 import { Input } from '../ui/input';
+import { EmptyState } from '../ui/states';
+import { StatusBadge } from '../ui/status-badge';
 import { OfferedItemAndPricingPanel } from './OfferedItemAndPricingPanel';
 import { QuotationWorkflowPanel } from './QuotationWorkflowPanel';
 
@@ -65,7 +68,9 @@ interface SalesInquiriesPageProps {
   saving: boolean;
   hermesStatus?: HermesStatusPayload | null;
   dataScope?: DataClassificationMode;
+  initialFocusInquiryId?: string | null;
   onScopeChange?: (scope: ScopedRecordRef) => void;
+  onTriggerAssistantAction?: (prompt: string) => void;
   onNavigateModule: (id: ModuleId) => void;
   onCreateInquiry: (input: BuyerInquiryCreatePayload) => Promise<void>;
   onUpdateInquiry?: (
@@ -101,7 +106,9 @@ export function SalesInquiriesPage({
   saving,
   hermesStatus = null,
   dataScope = 'test_data',
+  initialFocusInquiryId = null,
   onScopeChange,
+  onTriggerAssistantAction,
   onNavigateModule,
   onCreateInquiry,
   onUpdateInquiry,
@@ -132,16 +139,15 @@ export function SalesInquiriesPage({
     : hermesStatus.status === 'missing_config'
       ? `${assistantCopy.statusMissingConfig}${hermesStatus.adminMessage ? ` — ${hermesStatus.adminMessage}` : ''}`
       : hermesStatus.status === 'auth_error'
-        ? assistantCopy.statusAuthError
+        ? `${assistantCopy.statusAuthError}${hermesStatus.adminMessage ? ` — ${hermesStatus.adminMessage}` : ''}`
         : hermesStatus.status === 'unreachable'
-          ? assistantCopy.statusUnavailable
+          ? `${assistantCopy.statusUnavailable}${hermesStatus.adminMessage ? ` (${hermesStatus.adminMessage})` : ''}`
           : hermesStatus.status === 'degraded_missing_capability' || !hermesRunCapable
             ? assistantCopy.featureUnavailable
             : realDataBlocked
               ? assistantCopy.realDataBlockedAlert
               : assistantCopy.statusUnavailable;
 
-  // Strictly read ONLY confirmed profiles (drafts are NEVER read by quotations/inquiries)
   const activeCandidate = profiles.find((p) => p.id === activeProfileId);
   const confirmedProfile =
     activeCandidate && activeCandidate.status === 'confirmed'
@@ -205,6 +211,15 @@ export function SalesInquiriesPage({
   const [catalogLoading, setCatalogLoading] = useState(true);
 
   const stoppedExtractOpIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (
+      initialFocusInquiryId &&
+      inquiries.some((item) => item.id === initialFocusInquiryId)
+    ) {
+      setExpandedInquiryId(initialFocusInquiryId);
+    }
+  }, [initialFocusInquiryId, inquiries]);
 
   useEffect(() => {
     let cancelled = false;
@@ -433,7 +448,6 @@ export function SalesInquiriesPage({
       return;
     }
     if (!rawEmailText.trim()) {
-      // Never call server / Hermes on empty input
       setExtractError(copy.emptyTextError);
       return;
     }
@@ -480,7 +494,6 @@ export function SalesInquiriesPage({
       });
       applyExtractedSuccess(res);
     } catch (err) {
-      // Preserve rawEmailText on every extraction failure
       applyExtractionError(err, preAllocatedOpId);
     } finally {
       setExtracting(false);
@@ -682,12 +695,14 @@ export function SalesInquiriesPage({
     isMissing: boolean
   ) => (
     <div className="flex items-center justify-between gap-2">
-      <label className="block text-xs font-semibold text-[#0F172A]">{label}</label>
+      <label className="block type-caption font-semibold text-[var(--text-secondary)]">
+        {label}
+      </label>
       {isMissing && (
         <span
           data-testid={`missing-flag-${fieldKey}`}
           data-missing="true"
-          className="text-[11px] font-semibold text-[#B45309]"
+          className="text-[11px] font-semibold text-[var(--status-review-fg)]"
         >
           {copy.missingBadge}
         </span>
@@ -700,25 +715,468 @@ export function SalesInquiriesPage({
     return `${inq.quantityValue}${inq.quantityUnit ? ` ${inq.quantityUnit}` : ''}`;
   };
 
+  const renderInquiryStatusBadge = (inq: BuyerInquiryRecord) => {
+    if (inq.status === 'approved') {
+      return (
+        <StatusBadge
+          status="verified"
+          label={`${copy.statusApprovedLabel} (v${inq.activeQuotationVersion || 1})`}
+        />
+      );
+    }
+    if (
+      inq.status === 'draft' ||
+      inq.quotationCalculation ||
+      inq.quotationDraftText
+    ) {
+      return (
+        <StatusBadge
+          status="review"
+          label={`${copy.statusDraftLabel} (v${inq.activeQuotationVersion || 1})`}
+        />
+      );
+    }
+    return <StatusBadge status="unknown" label={copy.statusInquiry} />;
+  };
+
+  const renderExpandedDetailContent = (inq: BuyerInquiryRecord) => (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="type-caption font-semibold text-[var(--text-primary)]">
+          {copy.detailsTitle} · {inq.exporterCompanyName}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {onUpdateInquiry &&
+            inq.status !== 'approved' &&
+            editingInquiryId !== inq.id && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={saving}
+                onClick={() => {
+                  setEditingInquiryId(inq.id);
+                  setEditQtyText(
+                    inq.quantityValue !== null ? String(inq.quantityValue) : ''
+                  );
+                  setEditUnitText(inq.quantityUnit || '');
+                  setEditIncotermText(inq.incoterm || '');
+                  setEditDestinationText(inq.destinationCountry || '');
+                  setEditError(null);
+                }}
+                data-testid={`edit-inquiry-btn-${inq.inquiryCode}`}
+              >
+                <span>{copy.editInquiryButton}</span>
+              </Button>
+            )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={!aiExtractAllowed || inquiryHintLoading}
+            onClick={() => void handleRequestInquiryReview(inq)}
+            data-testid="inquiry-screen-hint-btn"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
+            <span>
+              {inquiryHintLoading
+                ? assistantCopy.screenHintLoading
+                : assistantCopy.inquiryReviewButton}
+            </span>
+          </Button>
+          {onTriggerAssistantAction && (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  onTriggerAssistantAction(assistantCopy.actionDraftReply)
+                }
+                data-testid={`inquiry-action-draft-reply-${inq.inquiryCode}`}
+              >
+                <span>{assistantCopy.actionDraftReply}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  onTriggerAssistantAction(assistantCopy.actionReviewQuote)
+                }
+                data-testid={`inquiry-action-review-quote-${inq.inquiryCode}`}
+              >
+                <span>{assistantCopy.actionReviewQuote}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  onTriggerAssistantAction(assistantCopy.actionWhatIsMissing)
+                }
+                data-testid={`inquiry-action-what-missing-${inq.inquiryCode}`}
+              >
+                <span>{assistantCopy.actionWhatIsMissing}</span>
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {editingInquiryId === inq.id && onUpdateInquiry && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const trimmedQ = editQtyText.replace(/,/g, '').trim();
+            let parsedQ: number | null = null;
+            if (trimmedQ !== '') {
+              const num = Number(trimmedQ);
+              if (!Number.isFinite(num) || num <= 0) {
+                setEditError(copy.quantityValidationError);
+                return;
+              }
+              parsedQ = num;
+            }
+            setEditError(null);
+            try {
+              await onUpdateInquiry(inq.id, {
+                quantityValue: parsedQ,
+                quantityUnit: editUnitText.trim(),
+                incoterm: editIncotermText.trim().toUpperCase(),
+                destinationCountry: editDestinationText.trim(),
+              });
+              setEditingInquiryId(null);
+            } catch (err) {
+              setEditError(
+                err instanceof Error ? err.message : copy.validationError
+              );
+            }
+          }}
+          data-testid={`edit-inquiry-form-${inq.inquiryCode}`}
+          className="space-y-3 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
+        >
+          {editError && (
+            <div
+              role="alert"
+              className="rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2 type-caption text-[var(--status-critical-fg)]"
+            >
+              {editError}
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <FormField
+              id={`edit-qty-${inq.id}`}
+              label={copy.quantityValueLabel}
+              error={editError && editError === copy.quantityValidationError ? editError : undefined}
+            >
+              <Input
+                type="number"
+                min="1"
+                step="any"
+                value={editQtyText}
+                onChange={(e) => {
+                  setEditQtyText(e.target.value);
+                  if (editError) setEditError(null);
+                }}
+                data-testid="edit-inquiry-quantity-input"
+                className="h-9 text-[13px] tabular-nums"
+              />
+            </FormField>
+            <FormField id={`edit-unit-${inq.id}`} label={copy.quantityUnitLabel}>
+              <Input
+                value={editUnitText}
+                onChange={(e) => setEditUnitText(e.target.value)}
+                className="h-9 text-[13px]"
+              />
+            </FormField>
+            <FormField id={`edit-incoterm-${inq.id}`} label={copy.incotermLabel}>
+              <Input
+                value={editIncotermText}
+                onChange={(e) => setEditIncotermText(e.target.value)}
+                data-testid="edit-inquiry-incoterm-input"
+                className="h-9 text-[13px]"
+              />
+            </FormField>
+            <FormField id={`edit-dest-${inq.id}`} label={copy.destinationLabel}>
+              <Input
+                value={editDestinationText}
+                onChange={(e) => setEditDestinationText(e.target.value)}
+                className="h-9 text-[13px]"
+              />
+            </FormField>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={saving}
+              data-testid="save-inquiry-edit-btn"
+            >
+              {copy.saveChangesButton}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={saving}
+              onClick={() => {
+                setEditingInquiryId(null);
+                setEditError(null);
+              }}
+            >
+              {copy.cancelEditButton}
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {inquiryHintsById[inq.id] && (
+        <div
+          data-testid="inquiry-screen-hint-card"
+          className="space-y-1.5 rounded-[var(--radius-base)] border border-[var(--primary-tint-border)] bg-[var(--primary-tint)] px-3 py-2.5 type-caption text-[var(--text-primary)]"
+        >
+          <div className="flex items-center gap-2">
+            <StatusBadge status="suggestion" label={assistantCopy.aiSuggestionLabel} />
+            <span className="font-semibold text-[var(--text-secondary)]">
+              {assistantCopy.inquiryReviewTitle}
+            </span>
+          </div>
+          <p className="whitespace-pre-wrap leading-relaxed text-[var(--text-secondary)]">
+            {inquiryHintsById[inq.id]}
+          </p>
+        </div>
+      )}
+
+      {inquiryHintError && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2 type-caption text-[var(--status-critical-fg)]"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{inquiryHintError}</span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 type-caption sm:grid-cols-4 lg:grid-cols-6">
+        <div>
+          <div className="text-[var(--text-muted)]">{copy.buyerNameLabel}</div>
+          <div className="font-medium text-[var(--text-primary)]">
+            {inq.buyerName || copy.notSpecified}
+          </div>
+        </div>
+        <div>
+          <div className="text-[var(--text-muted)]">{copy.buyerCountryLabel}</div>
+          <div className="font-medium text-[var(--text-primary)]">
+            {inq.buyerCountry || copy.notSpecified}
+          </div>
+        </div>
+        <div>
+          <div className="text-[var(--text-muted)]">{copy.productLabel}</div>
+          <div className="font-medium text-[var(--text-primary)]">
+            {inq.productName || copy.notSpecified}
+          </div>
+        </div>
+        <div>
+          <div className="text-[var(--text-muted)]">{copy.varietyLabel}</div>
+          <div className="font-medium text-[var(--text-primary)]">
+            {inq.variety || copy.notSpecified}
+          </div>
+        </div>
+        <div>
+          <div className="text-[var(--text-muted)]">{copy.gradeLabel}</div>
+          <div className="font-medium text-[var(--text-primary)]">
+            {inq.grade || copy.notSpecified}
+          </div>
+        </div>
+        <div>
+          <div className="text-[var(--text-muted)]">{copy.sizeLabel}</div>
+          <div className="font-medium text-[var(--text-primary)]">
+            {inq.size || copy.notSpecified}
+          </div>
+        </div>
+        <div>
+          <div className="text-[var(--text-muted)]">{copy.packagingLabel}</div>
+          <div className="font-medium text-[var(--text-primary)]">
+            {inq.packaging || copy.notSpecified}
+          </div>
+        </div>
+        <div>
+          <div className="text-[var(--text-muted)]">{copy.quantityValueLabel}</div>
+          <div className="font-mono font-medium tabular-nums text-[var(--text-primary)]">
+            {formatInquiryQuantity(inq)}
+          </div>
+        </div>
+        <div>
+          <div className="text-[var(--text-muted)]">{copy.destinationLabel}</div>
+          <div className="font-medium text-[var(--text-primary)]">
+            {inq.destinationCountry || copy.notSpecified}
+          </div>
+        </div>
+        <div>
+          <div className="text-[var(--text-muted)]">{copy.incotermLabel}</div>
+          <div className="font-mono font-medium text-[var(--text-primary)]">
+            {inq.incoterm || copy.notSpecified}
+          </div>
+        </div>
+        <div className="col-span-2">
+          <div className="text-[var(--text-muted)]">
+            {copy.specialRequirementsLabel}
+          </div>
+          <div className="font-medium text-[var(--text-primary)]">
+            {inq.specialRequirements || copy.notSpecified}
+          </div>
+        </div>
+      </div>
+
+      <OfferedItemAndPricingPanel
+        locale={locale}
+        inquiry={inq}
+        sellableItems={sellableItems}
+        catalogLoading={catalogLoading}
+        dataScope={dataScope}
+        saving={saving}
+        aiEnabled={aiExtractAllowed}
+        onCreateSellableItem={async (input) => {
+          const res = await createSellableItemRequest(input);
+          setSellableItems(res.items);
+          return res.item;
+        }}
+        onLoadTestData={async () => {
+          const res = await loadTestSellableItemsRequest();
+          setSellableItems(res.items);
+        }}
+        onDeleteSellableItem={async (itemId) => {
+          const next = await deleteSellableItemRequest(itemId);
+          setSellableItems(next);
+        }}
+        onSelectOfferedItem={async (itemId) => {
+          if (!onUpdateInquiry) return;
+          await onUpdateInquiry(inq.id, { offeredItemId: itemId });
+        }}
+        onSavePricingInputs={async (pricingInputs: IncotermPricingInputs) => {
+          if (!onUpdateInquiry) return;
+          await onUpdateInquiry(inq.id, { pricingInputs });
+        }}
+      />
+
+      {(() => {
+        const p = inq.pricingInputs;
+        const missingList: string[] = [];
+        if (!inq.offeredItem) missingList.push(copy.chosenItemLabel);
+        if (!inq.incoterm.trim()) missingList.push(copy.incotermLabel);
+        if (inq.quantityValue === null || inq.quantityValue <= 0) {
+          missingList.push(copy.quantityValueLabel);
+        }
+        if (!p.costCurrency.trim()) missingList.push(copy.costCurrencyLabel);
+        if (!p.unitBasis.trim()) missingList.push(copy.unitBasisLabel);
+        if (
+          p.costCurrency.trim() &&
+          p.quoteCurrency.trim() &&
+          p.costCurrency.trim().toUpperCase() !==
+            p.quoteCurrency.trim().toUpperCase() &&
+          (p.exchangeRate === null || p.exchangeRate <= 0)
+        ) {
+          missingList.push(
+            `${copy.exchangeRateLabel} (${p.costCurrency} -> ${p.quoteCurrency})`
+          );
+        }
+        const compLabels = [
+          { key: 'productCostPerUnit' as const, label: copy.compProductCost },
+          { key: 'packagingCostPerUnit' as const, label: copy.compPackagingCost },
+          { key: 'inlandTransportFixed' as const, label: copy.compInlandTransport },
+          { key: 'exportDocsFixed' as const, label: copy.compExportDocs },
+          { key: 'freightFixed' as const, label: copy.compFreight },
+          { key: 'insuranceFixed' as const, label: copy.compInsurance },
+        ];
+        const term = inq.incoterm.trim().toUpperCase();
+        for (const comp of compLabels) {
+          const mandatoryForTerm =
+            ((term === 'CIF' || term === 'CIP') &&
+              (comp.key === 'freightFixed' || comp.key === 'insuranceFixed')) ||
+            ((term === 'CFR' || term === 'CPT') && comp.key === 'freightFixed');
+          if (p.coveredComponents.includes(comp.key) || mandatoryForTerm) {
+            const val = p[comp.key];
+            if (val === null || val < 0) {
+              missingList.push(comp.label);
+            }
+          }
+        }
+        return (
+          <QuotationWorkflowPanel
+            locale={locale}
+            inquiry={inq}
+            dataScope={dataScope}
+            saving={saving}
+            aiEnabled={aiExtractAllowed}
+            pricingBlocked={missingList.length > 0}
+            missingPricingInputs={missingList}
+            onInquiryUpdated={(updated) => {
+              setEditingInquiryId(null);
+              onInquiryReplaced?.(updated);
+            }}
+          />
+        );
+      })()}
+
+      {inq.rawEmailText && (
+        <div className="border-t border-[var(--border-subtle)] pt-3">
+          <div className="type-caption font-semibold text-[var(--text-muted)]">
+            {copy.rawMessageHeading}
+          </div>
+          <p className="mt-1 whitespace-pre-wrap type-body text-[var(--text-secondary)]">
+            {inq.rawEmailText}
+          </p>
+        </div>
+      )}
+
+      {Array.isArray(inq.history) && inq.history.length > 0 && (
+        <div
+          data-testid={`inquiry-history-${inq.inquiryCode}`}
+          className="space-y-1.5 border-t border-[var(--border-subtle)] pt-3"
+        >
+          <div className="type-caption font-semibold text-[var(--text-muted)]">
+            {copy.historyTitle}
+          </div>
+          <ul className="space-y-1 type-caption text-[var(--text-secondary)]">
+            {inq.history.map((h) => (
+              <li key={h.id} className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-[var(--primary)]">
+                  {h.source === 'assistant_proposal'
+                    ? copy.historyAssistantTag
+                    : h.source === 'manual_edit'
+                      ? copy.historyManualTag
+                      : copy.statusInquiry}
+                </span>
+                <span>· {h.summary}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 border-b border-[#E2E8F0] pb-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="font-display text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
+          <h1 className="type-page-title text-[var(--text-primary)]">
             {copy.pageTitle}
           </h1>
-          <p className="mt-1 text-xs text-[#64748B]">{copy.pageSubtitle}</p>
+          <p className="mt-1 type-caption text-[var(--text-muted)]">{copy.pageSubtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <Button
-            variant="secondary"
+            variant="primary"
             size="sm"
             onClick={handleStartInquiryClick}
             data-testid="start-buyer-inquiry-btn"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{copy.startInquiryButton}</span>
           </Button>
         </div>
@@ -727,16 +1185,16 @@ export function SalesInquiriesPage({
       {/* Explicit Gate Notice when company profile is missing or still a draft */}
       {!confirmedProfile && (
         <Card data-testid="inquiry-profile-gate">
-          <CardContent className="p-6 space-y-4">
+          <CardContent className="space-y-4">
             <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]">
-                <Lock className="h-4 w-4" />
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-base)] border border-[var(--status-review-border)] bg-[var(--status-review-bg)] text-[var(--status-review-fg)]">
+                <Lock className="h-4 w-4" aria-hidden="true" />
               </div>
               <div className="space-y-1.5">
-                <h2 className="font-display text-sm font-bold text-[#0F172A]">
+                <h2 className="type-section-title text-[var(--text-primary)]">
                   {copy.gateRequiredTitle}
                 </h2>
-                <p className="text-xs leading-relaxed text-[#475569]">
+                <p className="type-body text-[var(--text-secondary)]">
                   {hasDraftOnly ? copy.gateDraftMessage : copy.gateMissingMessage}
                 </p>
               </div>
@@ -746,21 +1204,21 @@ export function SalesInquiriesPage({
               <div
                 role="alert"
                 data-testid="inquiry-blocked-alert"
-                className="flex items-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#991B1B]"
+                className="flex items-center gap-2 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2 type-caption font-medium text-[var(--status-critical-fg)]"
               >
-                <AlertCircle className="h-4 w-4 shrink-0" />
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{blockedAlert}</span>
               </div>
             )}
 
             <div className="flex flex-wrap items-center gap-2.5">
               <Button
-                variant="default"
+                variant="primary"
                 size="sm"
                 onClick={() => onNavigateModule('company_settings')}
                 data-testid="gate-go-company-profile-btn"
               >
-                <Building2 className="h-3.5 w-3.5" />
+                <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>
                   {hasDraftOnly ? copy.goToProfileSummary : copy.goToStartProfile}
                 </span>
@@ -770,17 +1228,20 @@ export function SalesInquiriesPage({
         </Card>
       )}
 
-      {/* Confirmed Exporter Identity Summary (strictly read from confirmed profile) */}
+      {/* Confirmed Exporter Identity Summary */}
       {confirmedProfile && (
         <Card data-testid="confirmed-exporter-context">
-          <CardHeader className="border-b border-[#E2E8F0]">
+          <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-[#0D9488]" />
+                <CheckCircle2
+                  className="h-4 w-4 text-[var(--status-verified-fg)]"
+                  aria-hidden="true"
+                />
                 <CardTitle>{copy.confirmedExporterLabel}</CardTitle>
               </div>
               {confirmedProfile.confirmedAt && (
-                <span className="font-mono text-[11px] tabular-nums text-[#64748B]">
+                <span className="font-mono type-caption tabular-nums text-[var(--text-muted)]">
                   {copy.confirmedAtLabel}:{' '}
                   {new Date(confirmedProfile.confirmedAt).toLocaleString(
                     locale === 'ar' ? 'ar-EG' : 'en-US'
@@ -789,43 +1250,43 @@ export function SalesInquiriesPage({
               )}
             </div>
           </CardHeader>
-          <CardContent className="p-4 sm:p-5">
-            <div className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-4">
+          <CardContent className="p-4 sm:p-6">
+            <div className="grid grid-cols-1 gap-4 type-caption sm:grid-cols-4">
               <div>
-                <div className="text-[#64748B]">
+                <div className="text-[var(--text-muted)]">
                   {t.companyOnboarding.fields.companyName}
                 </div>
-                <div className="mt-0.5 font-semibold text-[#0F172A]">
+                <div className="mt-0.5 font-semibold text-[var(--text-primary)]">
                   {confirmedProfile.companyName.status === 'answered'
                     ? confirmedProfile.companyName.value
                     : t.companyOnboarding.unknownLabel}
                 </div>
               </div>
               <div>
-                <div className="text-[#64748B]">
+                <div className="text-[var(--text-muted)]">
                   {t.companyOnboarding.fields.country}
                 </div>
-                <div className="mt-0.5 font-semibold text-[#0F172A]">
+                <div className="mt-0.5 font-semibold text-[var(--text-primary)]">
                   {confirmedProfile.country.status === 'answered'
                     ? confirmedProfile.country.value
                     : t.companyOnboarding.unknownLabel}
                 </div>
               </div>
               <div>
-                <div className="text-[#64748B]">
+                <div className="text-[var(--text-muted)]">
                   {t.companyOnboarding.fields.businessActivity}
                 </div>
-                <div className="mt-0.5 font-semibold text-[#0F172A]">
+                <div className="mt-0.5 font-semibold text-[var(--text-primary)]">
                   {confirmedProfile.businessActivity.status === 'answered'
                     ? confirmedProfile.businessActivity.value
                     : t.companyOnboarding.unknownLabel}
                 </div>
               </div>
               <div>
-                <div className="text-[#64748B]">
+                <div className="text-[var(--text-muted)]">
                   {t.companyOnboarding.fields.mainProducts}
                 </div>
-                <div className="mt-0.5 font-semibold text-[#0F172A]">
+                <div className="mt-0.5 font-semibold text-[var(--text-primary)]">
                   {confirmedProducts.length > 0
                     ? confirmedProducts.map((p) => p.name).join(', ')
                     : t.companyOnboarding.unknownLabel}
@@ -836,30 +1297,28 @@ export function SalesInquiriesPage({
         </Card>
       )}
 
-      {/* US-2.1 Step 1: Paste Buyer Email & Server-Side Gemini Extract */}
+      {/* Paste Buyer Email & Extract */}
       {confirmedProfile && (
         <Card data-testid="paste-inquiry-card">
-          <CardHeader className="border-b border-[#E2E8F0]">
+          <CardHeader>
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-[#0D9488]" />
+              <Sparkles className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
               <CardTitle>{copy.pasteSectionTitle}</CardTitle>
             </div>
             <CardDescription>{copy.pasteSectionSubtitle}</CardDescription>
           </CardHeader>
-          <CardContent className="p-5 space-y-4">
+          <CardContent className="space-y-4">
             {aiUnavailableMessage && (
               <div
                 role="status"
                 data-testid="screen-ai-status-banner"
                 data-ai-allowed="false"
-                className="flex items-start gap-2 rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2.5 text-xs text-[#92400E]"
+                className="flex items-start gap-2 rounded-[var(--radius-base)] border border-[var(--status-review-border)] bg-[var(--status-review-bg)] px-3 py-2.5 type-caption text-[var(--status-review-fg)]"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <div className="space-y-0.5">
                   <div className="font-semibold">{aiUnavailableMessage}</div>
-                  <div className="text-[11px] text-[#78350F]">
-                    {assistantCopy.manualFallbackNote}
-                  </div>
+                  <div>{assistantCopy.manualFallbackNote}</div>
                 </div>
               </div>
             )}
@@ -867,7 +1326,7 @@ export function SalesInquiriesPage({
             <div className="space-y-1.5">
               <label
                 htmlFor="inquiry-raw-email"
-                className="block text-xs font-semibold text-[#0F172A]"
+                className="block type-caption font-semibold text-[var(--text-secondary)]"
               >
                 {copy.rawEmailLabel}
               </label>
@@ -887,7 +1346,7 @@ export function SalesInquiriesPage({
                 }}
                 placeholder={copy.rawEmailPlaceholder}
                 data-testid="inquiry-raw-email-input"
-                className="w-full rounded-md border border-[#E2E8F0] bg-white px-3 py-2 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0D9488] focus:outline-none focus:ring-1 focus:ring-[#0D9488]"
+                className="w-full rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               />
             </div>
 
@@ -895,24 +1354,26 @@ export function SalesInquiriesPage({
               <div
                 role="status"
                 data-testid="extract-working-progress"
-                className="rounded-md border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2.5 text-xs text-[#0F172A] space-y-2"
+                className="space-y-2 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2.5 type-caption text-[var(--text-primary)]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 font-semibold text-[#0F2942]">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0D9488] shrink-0" />
+                  <div className="flex items-center gap-2 font-semibold">
+                    <Loader2
+                      className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--primary)]"
+                      aria-hidden="true"
+                    />
                     <span>{assistantCopy.workingStatus}</span>
                   </div>
                   {extractOperationId && (
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="danger"
                       size="sm"
                       disabled={extractStopping}
                       onClick={() => void handleStopExtraction()}
                       data-testid="extract-stop-btn"
-                      className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0 bg-white"
                     >
-                      <Square className="h-3 w-3 text-[#B91C1C]" />
+                      <Square className="h-3 w-3" aria-hidden="true" />
                       <span>
                         {extractStopping
                           ? assistantCopy.stoppingLabel
@@ -922,7 +1383,7 @@ export function SalesInquiriesPage({
                   )}
                 </div>
                 {extractProgressSteps.length > 0 && (
-                  <ul className="space-y-0.5 text-[11px] text-[#475569] ps-5 list-disc">
+                  <ul className="list-disc space-y-0.5 ps-5 text-[var(--text-secondary)]">
                     {extractProgressSteps.slice(-4).map((step, idx) => (
                       <li key={`${idx}-${step}`}>{step}</li>
                     ))}
@@ -935,9 +1396,9 @@ export function SalesInquiriesPage({
               <div
                 role="alert"
                 data-testid="extract-error-alert"
-                className="flex items-start gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2.5 text-xs text-[#991B1B]"
+                className="flex items-start gap-2 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2.5 type-caption text-[var(--status-critical-fg)]"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{extractError}</span>
               </div>
             )}
@@ -948,11 +1409,11 @@ export function SalesInquiriesPage({
                 data-testid="extract-error-alert"
                 data-attempt-status={extractFailure.attemptStatus ?? 'failed'}
                 data-operation-id={extractFailure.operationId}
-                className="rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2.5 text-xs text-[#991B1B] space-y-2"
+                className="space-y-2 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2.5 type-caption text-[var(--status-critical-fg)]"
               >
                 <div className="flex items-start gap-2">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <div className="space-y-1 min-w-0">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0 space-y-1">
                     <div className="font-semibold">
                       {extractFailure.attemptStatus === 'auth_error'
                         ? assistantCopy.statusAuthError
@@ -971,36 +1432,26 @@ export function SalesInquiriesPage({
                                     : extractFailure.message}
                     </div>
                     {extractFailure.attemptStatus === 'malformed_output' && (
-                      <div className="text-[11px] text-[#7F1D1D]">
-                        {copy.malformedExtractionNote}
-                      </div>
+                      <div>{copy.malformedExtractionNote}</div>
                     )}
-                    {extractFailure.message && (
-                      <div className="text-[11px] text-[#7F1D1D]">
-                        {extractFailure.message}
-                      </div>
-                    )}
+                    {extractFailure.message && <div>{extractFailure.message}</div>}
                     {extractFailure.attemptStatus === 'unknown' && (
-                      <div className="text-[11px] text-[#7F1D1D]">
-                        {assistantCopy.unknownNote}
-                      </div>
+                      <div>{assistantCopy.unknownNote}</div>
                     )}
                     {extractFailure.attemptStatus === 'conflict' && (
-                      <div className="text-[11px] text-[#7F1D1D]">
-                        {assistantCopy.conflictMessage}
-                      </div>
+                      <div>{assistantCopy.conflictMessage}</div>
                     )}
                     {extractStillRunningMsg && (
-                      <div className="text-[11px] font-medium text-[#0F2942]">
+                      <div className="font-medium text-[var(--text-primary)]">
                         {extractStillRunningMsg}
                       </div>
                     )}
                     {extractFailure.rawOutputNote && (
                       <div
                         data-testid="extract-malformed-raw-note"
-                        className="mt-1.5 rounded border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] text-[#334155]"
+                        className="mt-1.5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[var(--text-secondary)]"
                       >
-                        <div className="text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                           {assistantCopy.rawOutputNoteLabel}
                         </div>
                         <p className="mt-0.5 whitespace-pre-wrap">
@@ -1012,9 +1463,9 @@ export function SalesInquiriesPage({
                       extractCountdownSeconds > 0 && (
                         <div
                           data-testid="extract-retry-countdown"
-                          className="flex items-center gap-1.5 font-mono text-[11px] font-semibold tabular-nums text-[#7F1D1D]"
+                          className="flex items-center gap-1.5 font-mono font-semibold tabular-nums"
                         >
-                          <Clock className="h-3 w-3 shrink-0" />
+                          <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           <span>
                             {assistantCopy.retryAfterWaitPrefix}{' '}
                             {extractCountdownSeconds}s
@@ -1030,14 +1481,13 @@ export function SalesInquiriesPage({
                       extractFailure.attemptStatus === 'unknown') && (
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="secondary"
                         size="sm"
                         disabled={
                           extractCheckingStatus || extracting || extractRetrying
                         }
                         onClick={() => void handleCheckExtractionStatus()}
                         data-testid="extract-check-status-btn"
-                        className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0 bg-white"
                       >
                         <span>
                           {extractCheckingStatus
@@ -1057,7 +1507,6 @@ export function SalesInquiriesPage({
                         }
                         onClick={() => void handleRetryExtraction(true)}
                         data-testid="extract-explicit-new-attempt-btn"
-                        className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0 text-[#0F2942]"
                       >
                         <span>{assistantCopy.startNewAttemptButton}</span>
                       </Button>
@@ -1067,7 +1516,7 @@ export function SalesInquiriesPage({
                       extractFailure.attemptStatus !== 'unknown' && (
                         <Button
                           type="button"
-                          variant="outline"
+                          variant="secondary"
                           size="sm"
                           disabled={
                             extractRetrying ||
@@ -1078,7 +1527,6 @@ export function SalesInquiriesPage({
                           }
                           onClick={() => void handleRetryExtraction(false)}
                           data-testid="extract-try-again-btn"
-                          className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0 bg-white"
                         >
                           <span>{assistantCopy.tryAgainButton}</span>
                         </Button>
@@ -1098,12 +1546,12 @@ export function SalesInquiriesPage({
                   onClick={() => void handleExtractEmail()}
                   data-testid="extract-inquiry-btn"
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
                   <span>{extracting ? copy.extractingLabel : copy.extractButton}</span>
                 </Button>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
                   disabled={extracting || extractRetrying || saving}
                   onClick={handleOpenManualEntry}
@@ -1136,29 +1584,27 @@ export function SalesInquiriesPage({
         </Card>
       )}
 
-      {/* US-2.1 Step 2: Extracted Fields Review & Correction (Before Saving) */}
+      {/* Extracted Fields Review & Correction */}
       {confirmedProfile && reviewOpen && (
         <Card data-testid="extracted-review-panel">
-          <CardHeader className="border-b border-[#E2E8F0]">
+          <CardHeader>
             <CardTitle>{copy.reviewSectionTitle}</CardTitle>
             <CardDescription data-testid="unsaved-draft-notice">
               {copy.unsavedNotice}
             </CardDescription>
           </CardHeader>
-          <CardContent className="p-5">
+          <CardContent>
             <form onSubmit={(e) => void handleSaveInquiry(e)} className="space-y-5">
               {extractionIsPartial && (
                 <div
                   role="status"
                   data-testid="extract-partial-banner"
-                  className="flex items-start gap-2 rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs text-[#92400E]"
+                  className="flex items-start gap-2 rounded-[var(--radius-base)] border border-[var(--status-review-border)] bg-[var(--status-review-bg)] px-3 py-2 type-caption text-[var(--status-review-fg)]"
                 >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <div className="space-y-0.5">
                     <div className="font-semibold">{copy.partialExtractionBanner}</div>
-                    {extractionPartialNotice && (
-                      <div className="text-[11px]">{extractionPartialNotice}</div>
-                    )}
+                    {extractionPartialNotice && <div>{extractionPartialNotice}</div>}
                   </div>
                 </div>
               )}
@@ -1166,15 +1612,14 @@ export function SalesInquiriesPage({
                 <div
                   role="alert"
                   data-testid="save-inquiry-error"
-                  className="flex items-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]"
+                  className="flex items-center gap-2 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2 type-caption text-[var(--status-critical-fg)]"
                 >
-                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{formError}</span>
                 </div>
               )}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {/* Buyer Name */}
                 <div className="space-y-1.5">
                   {renderFieldLabel(
                     copy.buyerNameLabel,
@@ -1189,7 +1634,6 @@ export function SalesInquiriesPage({
                   />
                 </div>
 
-                {/* Buyer Company */}
                 <div className="space-y-1.5">
                   {renderFieldLabel(
                     copy.buyerCompanyLabel,
@@ -1204,7 +1648,6 @@ export function SalesInquiriesPage({
                   />
                 </div>
 
-                {/* Buyer Country */}
                 <div className="space-y-1.5">
                   {renderFieldLabel(
                     copy.buyerCountryLabel,
@@ -1219,7 +1662,6 @@ export function SalesInquiriesPage({
                   />
                 </div>
 
-                {/* Product */}
                 <div className="space-y-1.5">
                   {renderFieldLabel(
                     copy.productLabel,
@@ -1242,7 +1684,6 @@ export function SalesInquiriesPage({
                   )}
                 </div>
 
-                {/* Variety */}
                 <div className="space-y-1.5">
                   {renderFieldLabel(
                     copy.varietyLabel,
@@ -1257,7 +1698,6 @@ export function SalesInquiriesPage({
                   />
                 </div>
 
-                {/* Grade */}
                 <div className="space-y-1.5">
                   {renderFieldLabel(
                     copy.gradeLabel,
@@ -1272,7 +1712,6 @@ export function SalesInquiriesPage({
                   />
                 </div>
 
-                {/* Size */}
                 <div className="space-y-1.5">
                   {renderFieldLabel(
                     copy.sizeLabel,
@@ -1287,7 +1726,6 @@ export function SalesInquiriesPage({
                   />
                 </div>
 
-                {/* Packaging */}
                 <div className="space-y-1.5">
                   {renderFieldLabel(
                     copy.packagingLabel,
@@ -1302,16 +1740,15 @@ export function SalesInquiriesPage({
                   />
                 </div>
 
-                {/* Quantity Value + Unit */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="block text-xs font-semibold text-[#0F172A]">
+                    <label className="block type-caption font-semibold text-[var(--text-secondary)]">
                       {copy.quantityValueLabel}
                     </label>
                     {draftFields.quantityValue !== null ? (
                       <span
                         data-testid="quantity-combined-display"
-                        className="font-mono text-[11px] font-semibold tabular-nums text-[#0F2942]"
+                        className="font-mono text-[12px] font-semibold tabular-nums text-[var(--primary)]"
                       >
                         {draftFields.quantityValue}
                         {draftFields.quantityUnit.trim()
@@ -1322,7 +1759,7 @@ export function SalesInquiriesPage({
                       <span
                         data-testid="missing-flag-quantity"
                         data-missing="true"
-                        className="text-[11px] font-semibold text-[#B45309]"
+                        className="text-[11px] font-semibold text-[var(--status-review-fg)]"
                       >
                         {copy.missingBadge}
                       </span>
@@ -1337,6 +1774,7 @@ export function SalesInquiriesPage({
                       onChange={(e) => handleQuantityChange(e.target.value)}
                       placeholder={copy.quantityValuePlaceholder}
                       data-testid="field-input-quantityValue"
+                      className="tabular-nums"
                     />
                     <Input
                       value={draftFields.quantityUnit}
@@ -1347,7 +1785,6 @@ export function SalesInquiriesPage({
                   </div>
                 </div>
 
-                {/* Destination Country / Port */}
                 <div className="space-y-1.5">
                   {renderFieldLabel(
                     copy.destinationLabel,
@@ -1362,7 +1799,6 @@ export function SalesInquiriesPage({
                   />
                 </div>
 
-                {/* Incoterm (strictly empty when missing — never guessed) */}
                 <div className="space-y-1.5">
                   {renderFieldLabel(
                     copy.incotermLabel,
@@ -1386,7 +1822,6 @@ export function SalesInquiriesPage({
                   </datalist>
                 </div>
 
-                {/* Special Requirements */}
                 <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
                   {renderFieldLabel(
                     copy.specialRequirementsLabel,
@@ -1404,22 +1839,19 @@ export function SalesInquiriesPage({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#0F172A]">
-                  {copy.notesLabel}
-                </label>
+              <FormField id="draft-notes-input" label={copy.notesLabel}>
                 <Input
                   value={notesInput}
                   onChange={(e) => setNotesInput(e.target.value)}
                   placeholder={copy.notesPlaceholder}
                   data-testid="field-input-notes"
                 />
-              </div>
+              </FormField>
 
-              <div className="flex flex-wrap items-center gap-2.5 border-t border-[#E2E8F0] pt-4">
+              <div className="flex flex-wrap items-center gap-2.5 border-t border-[var(--border-subtle)] pt-4">
                 <Button
                   type="submit"
-                  variant="secondary"
+                  variant="primary"
                   size="sm"
                   disabled={saving}
                   data-testid="save-inquiry-btn"
@@ -1442,564 +1874,227 @@ export function SalesInquiriesPage({
         </Card>
       )}
 
-      {/* Recorded Inquiries Table */}
+      {/* Recorded Inquiries Table (Desktop Sticky Table + Mobile Cards) */}
       <Card data-testid="saved-inquiries-card">
-        <CardHeader className="border-b border-[#E2E8F0]">
+        <CardHeader>
           <div className="flex items-center gap-2">
-            <FileSpreadsheet className="h-4 w-4 text-[#0F2942]" />
+            <FileSpreadsheet className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
             <CardTitle>{copy.listTitle}</CardTitle>
           </div>
         </CardHeader>
         <CardContent className="p-0">
           {loading ? (
-            <div className="p-6 text-xs text-[#64748B]">{t.common.loading}</div>
+            <div className="p-6 type-caption text-[var(--text-muted)]">
+              {t.common.loading}
+            </div>
           ) : inquiries.length === 0 ? (
-            <div className="p-6 text-xs text-[#64748B]" data-testid="inquiries-empty-state">
-              {copy.emptyInquiries}
+            <div className="p-6" data-testid="inquiries-empty-state">
+              <EmptyState title={copy.emptyInquiries} />
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-start text-xs">
-                <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
-                  <tr>
-                    <th className="px-4 py-2.5 text-start font-semibold">{copy.tableCode}</th>
-                    <th className="px-4 py-2.5 text-start font-semibold">{copy.tableBuyer}</th>
-                    <th className="px-4 py-2.5 text-start font-semibold">{copy.tableProduct}</th>
-                    <th className="px-4 py-2.5 text-end font-semibold">{copy.tableQuantity}</th>
-                    <th className="px-4 py-2.5 text-start font-semibold">{copy.tableDestination}</th>
-                    <th className="px-4 py-2.5 text-start font-semibold">{copy.tableIncoterm}</th>
-                    <th className="px-4 py-2.5 text-start font-semibold">{copy.tableStatus}</th>
-                    <th className="px-4 py-2.5 text-end font-semibold" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
-                  {inquiries.map((inq) => {
-                    const isExpanded = expandedInquiryId === inq.id;
-                    const specParts = [inq.variety, inq.grade, inq.size, inq.packaging].filter(
-                      Boolean
-                    );
-                    return (
-                      <React.Fragment key={inq.id}>
-                        <tr
-                          className="hover:bg-[#F8FAFC]"
-                          data-testid={`inquiry-row-${inq.inquiryCode}`}
-                        >
-                          <td className="px-4 py-2.5 font-mono font-semibold text-[#0F2942] whitespace-nowrap">
-                            {inq.inquiryCode}
-                          </td>
-                          <td className="px-4 py-2.5">
-                            <div className="font-semibold text-[#0F172A]">
-                              {inq.buyerName || inq.buyerCompany || '—'}
-                            </div>
-                            {(inq.buyerCompany || inq.buyerCountry) && (
-                              <div className="text-[11px] text-[#64748B]">
-                                {[
-                                  inq.buyerName && inq.buyerCompany ? inq.buyerCompany : '',
-                                  inq.buyerCountry,
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-2.5">
-                            <div className="font-semibold text-[#0F172A]">
-                              {inq.productName || '—'}
-                            </div>
-                            {specParts.length > 0 && (
-                              <div className="text-[11px] text-[#475569]">
-                                {specParts.join(' · ')}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-2.5 text-end font-mono tabular-nums text-[#0F172A] whitespace-nowrap">
-                            {formatInquiryQuantity(inq)}
-                          </td>
-                          <td className="px-4 py-2.5 text-[#475569]">
-                            {inq.destinationCountry || '—'}
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-[#475569]">
-                            {inq.incoterm || '—'}
-                          </td>
-                          <td className="px-4 py-2.5 whitespace-nowrap">
-                            {inq.status === 'approved' ? (
-                              <span className="inline-flex items-center gap-1 rounded border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#065F46]">
-                                <Lock className="h-3 w-3" />
-                                <span>
-                                  {copy.statusApprovedLabel} (v
-                                  {inq.activeQuotationVersion || 1})
-                                </span>
-                              </span>
-                            ) : inq.status === 'draft' ||
-                              inq.quotationCalculation ||
-                              inq.quotationDraftText ? (
-                              <span className="inline-flex items-center rounded border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-semibold text-[#0F2942]">
-                                {copy.statusDraftLabel} (v
-                                {inq.activeQuotationVersion || 1})
-                              </span>
-                            ) : (
-                              <span className="font-semibold text-[#0D9488]">
-                                {copy.statusInquiry}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-2.5 text-end whitespace-nowrap">
-                            <div className="inline-flex items-center gap-3">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedInquiryId(isExpanded ? null : inq.id)
-                                }
-                                data-testid={`toggle-inquiry-details-${inq.inquiryCode}`}
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F2942] hover:text-[#0D9488]"
-                              >
-                                <span>
-                                  {isExpanded ? copy.hideDetails : copy.viewDetails}
-                                </span>
-                                {isExpanded ? (
-                                  <ChevronUp className="h-3.5 w-3.5" />
-                                ) : (
-                                  <ChevronDown className="h-3.5 w-3.5" />
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void onDeleteInquiry(inq.id)}
-                                aria-label={copy.deleteInquiry}
-                                className="inline-flex items-center gap-1 text-[#64748B] hover:text-[#B91C1C]"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                        {isExpanded && (
+            <>
+              {/* Desktop Sticky Header Table */}
+              <div className="hidden max-h-[640px] overflow-auto md:block">
+                <table className="w-full border-collapse text-start text-[13px]">
+                  <thead className="sticky top-0 z-10 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[12px] text-[var(--text-secondary)]">
+                    <tr>
+                      <th scope="col" className="px-4 py-2.5 text-start font-semibold">
+                        {copy.tableCode}
+                      </th>
+                      <th scope="col" className="px-4 py-2.5 text-start font-semibold">
+                        {copy.tableBuyer}
+                      </th>
+                      <th scope="col" className="px-4 py-2.5 text-start font-semibold">
+                        {copy.tableProduct}
+                      </th>
+                      <th scope="col" className="px-4 py-2.5 text-end font-semibold">
+                        {copy.tableQuantity}
+                      </th>
+                      <th scope="col" className="px-4 py-2.5 text-start font-semibold">
+                        {copy.tableDestination}
+                      </th>
+                      <th scope="col" className="px-4 py-2.5 text-start font-semibold">
+                        {copy.tableIncoterm}
+                      </th>
+                      <th scope="col" className="px-4 py-2.5 text-start font-semibold">
+                        {copy.tableStatus}
+                      </th>
+                      <th scope="col" className="px-4 py-2.5 text-end font-semibold" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-subtle)] bg-[var(--bg-surface)]">
+                    {inquiries.map((inq) => {
+                      const isExpanded = expandedInquiryId === inq.id;
+                      const specParts = [
+                        inq.variety,
+                        inq.grade,
+                        inq.size,
+                        inq.packaging,
+                      ].filter(Boolean);
+                      return (
+                        <React.Fragment key={inq.id}>
                           <tr
-                            className="bg-[#F8FAFC]"
-                            data-testid={`inquiry-detail-${inq.inquiryCode}`}
+                            className="transition-colors hover:bg-[var(--bg-surface-subtle)]"
+                            data-testid={`inquiry-row-${inq.inquiryCode}`}
                           >
-                            <td colSpan={8} className="px-4 py-4">
-                              <div className="space-y-3">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="text-xs font-semibold text-[#0F172A]">
-                                    {copy.detailsTitle} · {inq.exporterCompanyName}
-                                  </div>
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    {onUpdateInquiry &&
-                                      inq.status !== 'approved' &&
-                                      editingInquiryId !== inq.id && (
-                                      <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        disabled={saving}
-                                        onClick={() => {
-                                          setEditingInquiryId(inq.id);
-                                          setEditQtyText(
-                                            inq.quantityValue !== null
-                                              ? String(inq.quantityValue)
-                                              : ''
-                                          );
-                                          setEditUnitText(inq.quantityUnit || '');
-                                          setEditIncotermText(inq.incoterm || '');
-                                          setEditDestinationText(
-                                            inq.destinationCountry || ''
-                                          );
-                                          setEditError(null);
-                                        }}
-                                        data-testid={`edit-inquiry-btn-${inq.inquiryCode}`}
-                                        className="h-7 px-2.5 text-[11px]"
-                                      >
-                                        <span>{copy.editInquiryButton}</span>
-                                      </Button>
-                                    )}
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={!aiExtractAllowed || inquiryHintLoading}
-                                      onClick={() => void handleRequestInquiryReview(inq)}
-                                      data-testid="inquiry-screen-hint-btn"
-                                      className="h-7 px-2.5 text-[11px]"
-                                    >
-                                      <Sparkles className="h-3 w-3 text-[#0D9488]" />
-                                      <span>
-                                        {inquiryHintLoading
-                                          ? assistantCopy.screenHintLoading
-                                          : assistantCopy.inquiryReviewButton}
-                                      </span>
-                                    </Button>
-                                  </div>
+                            <td className="px-4 py-2.5 font-mono font-semibold text-[var(--primary)] whitespace-nowrap">
+                              {inq.inquiryCode}
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <div className="font-semibold text-[var(--text-primary)]">
+                                {inq.buyerName || inq.buyerCompany || '—'}
+                              </div>
+                              {(inq.buyerCompany || inq.buyerCountry) && (
+                                <div className="type-caption text-[var(--text-muted)]">
+                                  {[
+                                    inq.buyerName && inq.buyerCompany
+                                      ? inq.buyerCompany
+                                      : '',
+                                    inq.buyerCountry,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
                                 </div>
-
-                                {editingInquiryId === inq.id && onUpdateInquiry && (
-                                  <form
-                                    onSubmit={async (e) => {
-                                      e.preventDefault();
-                                      const trimmedQ = editQtyText.replace(/,/g, '').trim();
-                                      let parsedQ: number | null = null;
-                                      if (trimmedQ !== '') {
-                                        const num = Number(trimmedQ);
-                                        if (!Number.isFinite(num) || num <= 0) {
-                                          setEditError(copy.quantityValidationError);
-                                          return;
-                                        }
-                                        parsedQ = num;
-                                      }
-                                      setEditError(null);
-                                      try {
-                                        await onUpdateInquiry(inq.id, {
-                                          quantityValue: parsedQ,
-                                          quantityUnit: editUnitText.trim(),
-                                          incoterm: editIncotermText.trim().toUpperCase(),
-                                          destinationCountry: editDestinationText.trim(),
-                                        });
-                                        setEditingInquiryId(null);
-                                      } catch (err) {
-                                        setEditError(
-                                          err instanceof Error
-                                            ? err.message
-                                            : copy.validationError
-                                        );
-                                      }
-                                    }}
-                                    data-testid={`edit-inquiry-form-${inq.inquiryCode}`}
-                                    className="rounded-md border border-[#CBD5E1] bg-white p-3 space-y-3"
-                                  >
-                                    {editError && (
-                                      <div
-                                        role="alert"
-                                        className="rounded border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5 text-xs text-[#991B1B]"
-                                      >
-                                        {editError}
-                                      </div>
-                                    )}
-                                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                                      <div className="space-y-1">
-                                        <label className="text-[11px] font-semibold text-[#0F172A]">
-                                          {copy.quantityValueLabel}
-                                        </label>
-                                        <Input
-                                          type="number"
-                                          min="1"
-                                          step="any"
-                                          value={editQtyText}
-                                          onChange={(e) => setEditQtyText(e.target.value)}
-                                          data-testid="edit-inquiry-quantity-input"
-                                          className="h-8 text-xs"
-                                        />
-                                      </div>
-                                      <div className="space-y-1">
-                                        <label className="text-[11px] font-semibold text-[#0F172A]">
-                                          {copy.quantityUnitLabel}
-                                        </label>
-                                        <Input
-                                          value={editUnitText}
-                                          onChange={(e) => setEditUnitText(e.target.value)}
-                                          className="h-8 text-xs"
-                                        />
-                                      </div>
-                                      <div className="space-y-1">
-                                        <label className="text-[11px] font-semibold text-[#0F172A]">
-                                          {copy.incotermLabel}
-                                        </label>
-                                        <Input
-                                          value={editIncotermText}
-                                          onChange={(e) => setEditIncotermText(e.target.value)}
-                                          data-testid="edit-inquiry-incoterm-input"
-                                          className="h-8 text-xs"
-                                        />
-                                      </div>
-                                      <div className="space-y-1">
-                                        <label className="text-[11px] font-semibold text-[#0F172A]">
-                                          {copy.destinationLabel}
-                                        </label>
-                                        <Input
-                                          value={editDestinationText}
-                                          onChange={(e) =>
-                                            setEditDestinationText(e.target.value)
-                                          }
-                                          className="h-8 text-xs"
-                                        />
-                                      </div>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                      <Button
-                                        type="submit"
-                                        variant="secondary"
-                                        size="sm"
-                                        disabled={saving}
-                                        data-testid="save-inquiry-edit-btn"
-                                        className="h-7 px-3 text-[11px]"
-                                      >
-                                        {copy.saveChangesButton}
-                                      </Button>
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                        disabled={saving}
-                                        onClick={() => {
-                                          setEditingInquiryId(null);
-                                          setEditError(null);
-                                        }}
-                                        className="h-7 px-2.5 text-[11px]"
-                                      >
-                                        {copy.cancelEditButton}
-                                      </Button>
-                                    </div>
-                                  </form>
-                                )}
-
-                                {inquiryHintsById[inq.id] && (
-                                  <div
-                                    data-testid="inquiry-screen-hint-card"
-                                    className="rounded-md border border-[#99F6E4] bg-[#F0FDFA] px-3 py-2.5 text-xs text-[#0F2942] space-y-1"
-                                  >
-                                    <div className="text-[10px] font-semibold uppercase tracking-wide text-[#0D9488]">
-                                      {assistantCopy.inquiryReviewTitle} · {assistantCopy.aiSuggestionLabel}
-                                    </div>
-                                    <p className="whitespace-pre-wrap leading-relaxed">
-                                      {inquiryHintsById[inq.id]}
-                                    </p>
-                                  </div>
-                                )}
-
-                                {inquiryHintError && (
-                                  <div
-                                    role="alert"
-                                    className="flex items-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]"
-                                  >
-                                    <AlertCircle className="h-4 w-4 shrink-0" />
-                                    <span>{inquiryHintError}</span>
-                                  </div>
-                                )}
-                                <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4 lg:grid-cols-6">
-                                  <div>
-                                    <div className="text-[11px] text-[#64748B]">
-                                      {copy.buyerNameLabel}
-                                    </div>
-                                    <div className="font-medium text-[#0F172A]">
-                                      {inq.buyerName || copy.notSpecified}
-                                    </div>
-                                  </div>
-                                  <div>
-                                    <div className="text-[11px] text-[#64748B]">
-                                      {copy.buyerCountryLabel}
-                                    </div>
-                                    <div className="font-medium text-[#0F172A]">
-                                      {inq.buyerCountry || copy.notSpecified}
-                                    </div>
-                                  </div>
-                                  <div>
-                                    <div className="text-[11px] text-[#64748B]">
-                                      {copy.productLabel}
-                                    </div>
-                                    <div className="font-medium text-[#0F172A]">
-                                      {inq.productName || copy.notSpecified}
-                                    </div>
-                                  </div>
-                                  <div>
-                                    <div className="text-[11px] text-[#64748B]">
-                                      {copy.varietyLabel}
-                                    </div>
-                                    <div className="font-medium text-[#0F172A]">
-                                      {inq.variety || copy.notSpecified}
-                                    </div>
-                                  </div>
-                                  <div>
-                                    <div className="text-[11px] text-[#64748B]">
-                                      {copy.gradeLabel}
-                                    </div>
-                                    <div className="font-medium text-[#0F172A]">
-                                      {inq.grade || copy.notSpecified}
-                                    </div>
-                                  </div>
-                                  <div>
-                                    <div className="text-[11px] text-[#64748B]">
-                                      {copy.sizeLabel}
-                                    </div>
-                                    <div className="font-medium text-[#0F172A]">
-                                      {inq.size || copy.notSpecified}
-                                    </div>
-                                  </div>
-                                  <div>
-                                    <div className="text-[11px] text-[#64748B]">
-                                      {copy.packagingLabel}
-                                    </div>
-                                    <div className="font-medium text-[#0F172A]">
-                                      {inq.packaging || copy.notSpecified}
-                                    </div>
-                                  </div>
-                                  <div>
-                                    <div className="text-[11px] text-[#64748B]">
-                                      {copy.quantityValueLabel}
-                                    </div>
-                                    <div className="font-mono font-medium tabular-nums text-[#0F172A]">
-                                      {formatInquiryQuantity(inq)}
-                                    </div>
-                                  </div>
-                                  <div>
-                                    <div className="text-[11px] text-[#64748B]">
-                                      {copy.destinationLabel}
-                                    </div>
-                                    <div className="font-medium text-[#0F172A]">
-                                      {inq.destinationCountry || copy.notSpecified}
-                                    </div>
-                                  </div>
-                                  <div>
-                                    <div className="text-[11px] text-[#64748B]">
-                                      {copy.incotermLabel}
-                                    </div>
-                                    <div className="font-mono font-medium text-[#0F172A]">
-                                      {inq.incoterm || copy.notSpecified}
-                                    </div>
-                                  </div>
-                                  <div className="col-span-2">
-                                    <div className="text-[11px] text-[#64748B]">
-                                      {copy.specialRequirementsLabel}
-                                    </div>
-                                    <div className="font-medium text-[#0F172A]">
-                                      {inq.specialRequirements || copy.notSpecified}
-                                    </div>
-                                  </div>
+                              )}
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <div className="font-semibold text-[var(--text-primary)]">
+                                {inq.productName || '—'}
+                              </div>
+                              {specParts.length > 0 && (
+                                <div className="type-caption text-[var(--text-secondary)]">
+                                  {specParts.join(' · ')}
                                 </div>
-
-                                <OfferedItemAndPricingPanel
-                                  locale={locale}
-                                  inquiry={inq}
-                                  sellableItems={sellableItems}
-                                  catalogLoading={catalogLoading}
-                                  dataScope={dataScope}
-                                  saving={saving}
-                                  aiEnabled={aiExtractAllowed}
-                                  onCreateSellableItem={async (input) => {
-                                    const res = await createSellableItemRequest(input);
-                                    setSellableItems(res.items);
-                                    return res.item;
-                                  }}
-                                  onLoadTestData={async () => {
-                                    const res = await loadTestSellableItemsRequest();
-                                    setSellableItems(res.items);
-                                  }}
-                                  onDeleteSellableItem={async (itemId) => {
-                                    const next = await deleteSellableItemRequest(itemId);
-                                    setSellableItems(next);
-                                  }}
-                                  onSelectOfferedItem={async (itemId) => {
-                                    if (!onUpdateInquiry) return;
-                                    await onUpdateInquiry(inq.id, { offeredItemId: itemId });
-                                  }}
-                                  onSavePricingInputs={async (
-                                    pricingInputs: IncotermPricingInputs
-                                  ) => {
-                                    if (!onUpdateInquiry) return;
-                                    await onUpdateInquiry(inq.id, { pricingInputs });
-                                  }}
-                                />
-
-                                {(() => {
-                                  const p = inq.pricingInputs;
-                                  const missingList: string[] = [];
-                                  if (!inq.offeredItem) missingList.push(copy.chosenItemLabel);
-                                  if (!inq.incoterm.trim()) missingList.push(copy.incotermLabel);
-                                  if (inq.quantityValue === null || inq.quantityValue <= 0) {
-                                    missingList.push(copy.quantityValueLabel);
+                              )}
+                            </td>
+                            <td className="px-4 py-2.5 text-end font-mono tabular-nums text-[var(--text-primary)] whitespace-nowrap">
+                              {formatInquiryQuantity(inq)}
+                            </td>
+                            <td className="px-4 py-2.5 text-[var(--text-secondary)]">
+                              {inq.destinationCountry || '—'}
+                            </td>
+                            <td className="px-4 py-2.5 font-mono text-[var(--text-secondary)]">
+                              {inq.incoterm || '—'}
+                            </td>
+                            <td className="px-4 py-2.5 whitespace-nowrap">
+                              {renderInquiryStatusBadge(inq)}
+                            </td>
+                            <td className="px-4 py-2.5 text-end whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() =>
+                                    setExpandedInquiryId(isExpanded ? null : inq.id)
                                   }
-                                  if (!p.costCurrency.trim()) missingList.push(copy.costCurrencyLabel);
-                                  if (!p.unitBasis.trim()) missingList.push(copy.unitBasisLabel);
-                                  if (
-                                    p.costCurrency.trim() &&
-                                    p.quoteCurrency.trim() &&
-                                    p.costCurrency.trim().toUpperCase() !==
-                                      p.quoteCurrency.trim().toUpperCase() &&
-                                    (p.exchangeRate === null || p.exchangeRate <= 0)
-                                  ) {
-                                    missingList.push(
-                                      `${copy.exchangeRateLabel} (${p.costCurrency} -> ${p.quoteCurrency})`
-                                    );
-                                  }
-                                  const compLabels = [
-                                    { key: 'productCostPerUnit' as const, label: copy.compProductCost },
-                                    { key: 'packagingCostPerUnit' as const, label: copy.compPackagingCost },
-                                    { key: 'inlandTransportFixed' as const, label: copy.compInlandTransport },
-                                    { key: 'exportDocsFixed' as const, label: copy.compExportDocs },
-                                    { key: 'freightFixed' as const, label: copy.compFreight },
-                                    { key: 'insuranceFixed' as const, label: copy.compInsurance },
-                                  ];
-                                  const term = inq.incoterm.trim().toUpperCase();
-                                  for (const comp of compLabels) {
-                                    const mandatoryForTerm =
-                                      ((term === 'CIF' || term === 'CIP') &&
-                                        (comp.key === 'freightFixed' || comp.key === 'insuranceFixed')) ||
-                                      ((term === 'CFR' || term === 'CPT') && comp.key === 'freightFixed');
-                                    if (p.coveredComponents.includes(comp.key) || mandatoryForTerm) {
-                                      const val = p[comp.key];
-                                      if (val === null || val < 0) {
-                                        missingList.push(comp.label);
-                                      }
-                                    }
-                                  }
-                                  return (
-                                    <QuotationWorkflowPanel
-                                      locale={locale}
-                                      inquiry={inq}
-                                      dataScope={dataScope}
-                                      saving={saving}
-                                      aiEnabled={aiExtractAllowed}
-                                      pricingBlocked={missingList.length > 0}
-                                      missingPricingInputs={missingList}
-                                      onInquiryUpdated={(updated) => {
-                                        setEditingInquiryId(null);
-                                        onInquiryReplaced?.(updated);
-                                      }}
-                                    />
-                                  );
-                                })()}
-                                {inq.rawEmailText && (
-                                  <div className="border-t border-[#E2E8F0] pt-2.5">
-                                    <div className="text-[11px] font-semibold text-[#64748B]">
-                                      {copy.rawMessageHeading}
-                                    </div>
-                                    <p className="mt-1 whitespace-pre-wrap text-xs text-[#334155]">
-                                      {inq.rawEmailText}
-                                    </p>
-                                  </div>
-                                )}
-                                {Array.isArray(inq.history) && inq.history.length > 0 && (
-                                  <div
-                                    data-testid={`inquiry-history-${inq.inquiryCode}`}
-                                    className="border-t border-[#E2E8F0] pt-2.5 space-y-1.5"
-                                  >
-                                    <div className="text-[11px] font-semibold text-[#64748B]">
-                                      {copy.historyTitle}
-                                    </div>
-                                    <ul className="space-y-1 text-[11px] text-[#334155]">
-                                      {inq.history.map((h) => (
-                                        <li key={h.id} className="flex flex-wrap items-center gap-2">
-                                          <span className="font-semibold text-[#0F2942]">
-                                            {h.source === 'assistant_proposal'
-                                              ? copy.historyAssistantTag
-                                              : h.source === 'manual_edit'
-                                                ? copy.historyManualTag
-                                                : copy.statusInquiry}
-                                          </span>
-                                          <span>· {h.summary}</span>
-                                        </li>
-                                      ))}
-                                    </ul>
-                                  </div>
-                                )}
+                                  data-testid={`toggle-inquiry-details-${inq.inquiryCode}`}
+                                >
+                                  <span>
+                                    {isExpanded ? copy.hideDetails : copy.viewDetails}
+                                  </span>
+                                  {isExpanded ? (
+                                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                  ) : (
+                                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                  )}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={() => void onDeleteInquiry(inq.id)}
+                                  aria-label={copy.deleteInquiry}
+                                  className="h-8 w-8 text-[var(--text-muted)] hover:text-[var(--status-critical-fg)]"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                </Button>
                               </div>
                             </td>
                           </tr>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                          {isExpanded && (
+                            <tr
+                              className="bg-[var(--bg-surface-muted)]"
+                              data-testid={`inquiry-detail-${inq.inquiryCode}`}
+                            >
+                              <td colSpan={8} className="px-4 py-4">
+                                {renderExpandedDetailContent(inq)}
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Collapsed Cards */}
+              <div className="divide-y divide-[var(--border-subtle)] md:hidden">
+                {inquiries.map((inq) => {
+                  const isExpanded = expandedInquiryId === inq.id;
+                  return (
+                    <div
+                      key={inq.id}
+                      className="space-y-3 bg-[var(--bg-surface)] p-4"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-mono type-caption font-semibold text-[var(--primary)]">
+                            {inq.inquiryCode}
+                          </div>
+                          <div className="type-body font-semibold text-[var(--text-primary)]">
+                            {inq.buyerName || inq.buyerCompany || '—'}
+                          </div>
+                          <div className="type-caption text-[var(--text-secondary)]">
+                            {inq.productName || '—'} ·{' '}
+                            <span className="tabular-nums">
+                              {formatInquiryQuantity(inq)}
+                            </span>{' '}
+                            {inq.incoterm ? `· ${inq.incoterm}` : ''}
+                          </div>
+                        </div>
+                        {renderInquiryStatusBadge(inq)}
+                      </div>
+                      <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            setExpandedInquiryId(isExpanded ? null : inq.id)
+                          }
+                        >
+                          <span>
+                            {isExpanded ? copy.hideDetails : copy.viewDetails}
+                          </span>
+                          {isExpanded ? (
+                            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          onClick={() => void onDeleteInquiry(inq.id)}
+                          aria-label={copy.deleteInquiry}
+                          className="h-8 w-8 text-[var(--text-muted)] hover:text-[var(--status-critical-fg)]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+                      {isExpanded && (
+                        <div className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3">
+                          {renderExpandedDetailContent(inq)}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

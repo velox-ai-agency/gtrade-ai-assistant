@@ -7,6 +7,7 @@ import { FollowUp } from '../../types/leadIntelligence';
 import { ModuleId } from '../../types/navigation';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { FormField } from '../ui/form-field';
 import { Input } from '../ui/input';
 import { Select } from '../ui/select';
 import { LeadModuleShell } from './LeadModuleShell';
@@ -87,16 +88,16 @@ export function OutreachFollowUpsPage({
       subtitle={t.modules.lg_outreach.shortDesc}
       onNavigate={onNavigate}
     >
-      {/* Governance Notice: Auto-send disabled */}
-      <div className="flex items-start gap-2.5 rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-xs text-[#92400E]">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+      {/* Governance Notice */}
+      <div className="flex items-start gap-2.5 rounded-[var(--radius-base)] border border-[var(--status-review-border)] bg-[var(--status-review-bg)] px-4 py-3 type-caption text-[var(--status-review-fg)]">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <div>
-          <div className="font-bold">
+          <div className="font-semibold">
             {locale === 'ar'
               ? 'الاعتماد البشري إلزامي — الإرسال التلقائي معطّل'
               : 'Explicit Human Approval Required · External Email Delivery Disconnected'}
           </div>
-          <p className="mt-0.5 text-[11px]">
+          <p className="mt-0.5">
             {locale === 'ar'
               ? 'جميع رسائل التواصل تبقى كمسودات تتطلب اعتماد الموظف المسؤول، ولا يتم إرسال بريد فعلي حتى ربط خادم SMTP أو n8n.'
               : 'No outreach emails are ever auto-sent. Salespersons draft, review, and approve templates here; live SMTP / CRM sending requires external connector configuration.'}
@@ -117,11 +118,8 @@ export function OutreachFollowUpsPage({
                 : 'Uses configurable produce outreach templates.'}
             </CardDescription>
           </CardHeader>
-          <CardContent className="p-4 space-y-3 text-xs">
-            <div>
-              <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                Lead Account
-              </label>
+          <CardContent className="space-y-3">
+            <FormField id="outreach-lead" label="Lead Account">
               <Select
                 className="w-full"
                 value={selectedLeadId}
@@ -133,12 +131,9 @@ export function OutreachFollowUpsPage({
                   </option>
                 ))}
               </Select>
-            </div>
+            </FormField>
 
-            <div>
-              <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                Outreach Template
-              </label>
+            <FormField id="outreach-template" label="Outreach Template">
               <Select
                 className="w-full"
                 value={String(templateIdx)}
@@ -150,43 +145,41 @@ export function OutreachFollowUpsPage({
                   </option>
                 ))}
               </Select>
-            </div>
+            </FormField>
 
-            <div>
-              <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                Email Subject
-              </label>
+            <FormField id="outreach-subject" label="Email Subject">
               <Input
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
               />
-            </div>
+            </FormField>
 
-            <div>
-              <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="outreach-body"
+                className="block type-caption font-semibold text-[var(--text-secondary)]"
+              >
                 Draft Body
               </label>
               <textarea
+                id="outreach-body"
                 rows={5}
                 value={draftBody}
                 onChange={(e) => setDraftBody(e.target.value)}
-                className="w-full rounded-md border border-[#E2E8F0] p-2.5 text-xs text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F2942]"
+                className="w-full rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2.5 text-[13px] text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               />
             </div>
 
-            <div>
-              <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                Next Follow-Up Reminder Date
-              </label>
+            <FormField id="outreach-next-date" label="Next Follow-Up Reminder Date">
               <Input
                 type="date"
                 value={nextDate}
                 onChange={(e) => setNextDate(e.target.value)}
               />
-            </div>
+            </FormField>
 
-            <Button variant="default" size="sm" className="w-full" onClick={handleCreate}>
-              <Plus className="h-3.5 w-3.5" />
+            <Button variant="primary" size="sm" className="w-full" onClick={handleCreate}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
                 {locale === 'ar' ? 'حفظ كمسودة بانتظار الاعتماد' : 'Save Draft (Pending Approval)'}
               </span>
@@ -200,32 +193,34 @@ export function OutreachFollowUpsPage({
             <CardTitle>
               {locale === 'ar' ? 'قائمة مسودات التواصل والمتابعات' : 'Outreach Queue & Follow-Up Schedule'}
             </CardTitle>
-            <CardDescription>
+            <CardDescription className="tabular-nums">
               {state.followUps.length} {locale === 'ar' ? 'سجلات متابعة' : 'tracked follow-up threads'}
             </CardDescription>
           </CardHeader>
-          <CardContent className="divide-y divide-[#E2E8F0] p-0">
+          <CardContent className="divide-y divide-[var(--border-subtle)] p-0">
             {state.followUps.map((fu) => (
-              <div key={fu.id} className="p-4 space-y-2.5 text-xs">
+              <div key={fu.id} className="space-y-2.5 p-4 type-caption">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <div className="font-semibold text-[#0F172A]">{fu.companyName}</div>
-                    <div className="mt-0.5 font-medium text-[#0F2942]">{fu.subject}</div>
+                    <div className="type-body font-semibold text-[var(--text-primary)]">
+                      {fu.companyName}
+                    </div>
+                    <div className="mt-0.5 font-medium text-[var(--primary)]">{fu.subject}</div>
                   </div>
-                  <span className="font-mono text-[11px] font-semibold text-[#0D9488] tabular-nums">
+                  <span className="font-mono font-semibold text-[var(--primary)] tabular-nums">
                     Next: {fu.nextActionDate}
                   </span>
                 </div>
 
-                <pre className="whitespace-pre-wrap rounded border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 font-sans text-[11px] text-[#334155]">
+                <pre className="whitespace-pre-wrap rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3 font-sans leading-relaxed text-[var(--text-secondary)]">
                   {fu.draftBody}
                 </pre>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[var(--text-muted)]">
                   <span>
-                    Salesperson: <strong>{fu.assignedSalesperson}</strong> · Attempts:{' '}
-                    <strong className="tabular-nums">{fu.contactAttemptCount}</strong> · Status:{' '}
-                    <strong>{fu.status.replace(/_/g, ' ')}</strong>
+                    Salesperson: <strong className="text-[var(--text-primary)]">{fu.assignedSalesperson}</strong> · Attempts:{' '}
+                    <strong className="tabular-nums text-[var(--text-primary)]">{fu.contactAttemptCount}</strong> · Status:{' '}
+                    <strong className="text-[var(--text-primary)]">{fu.status.replace(/_/g, ' ')}</strong>
                   </span>
                   <span>{fu.lastResponseSummary ?? 'No buyer reply recorded yet.'}</span>
                 </div>
@@ -233,27 +228,27 @@ export function OutreachFollowUpsPage({
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   {fu.status === 'draft_pending_approval' ? (
                     <Button
-                      variant="secondary"
+                      variant="primary"
                       size="sm"
                       onClick={() => onApproveOutreachDraft(fu.id)}
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{locale === 'ar' ? 'اعتماد المسودة' : 'Approve Draft'}</span>
                     </Button>
                   ) : (
                     <Button
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       disabled
                       title="External SMTP / email delivery connector is not connected yet."
                     >
-                      <Send className="h-3.5 w-3.5" />
+                      <Send className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Send Disabled (SMTP Disconnected)</span>
                     </Button>
                   )}
 
                   <Input
-                    className="h-8 flex-1 min-w-[180px]"
+                    className="h-8 min-w-[180px] flex-1"
                     value={attemptNotes[fu.id] ?? ''}
                     onChange={(e) =>
                       setAttemptNotes({ ...attemptNotes, [fu.id]: e.target.value })
@@ -261,7 +256,7 @@ export function OutreachFollowUpsPage({
                     placeholder="Log manual outreach / call response note..."
                   />
                   <Button
-                    variant="outline"
+                    variant="ghost"
                     size="sm"
                     onClick={() => {
                       const note = attemptNotes[fu.id]?.trim() || 'Logged manual phone/email follow-up attempt.';
@@ -269,7 +264,7 @@ export function OutreachFollowUpsPage({
                       setAttemptNotes({ ...attemptNotes, [fu.id]: '' });
                     }}
                   >
-                    <Mail className="h-3.5 w-3.5" />
+                    <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{locale === 'ar' ? 'تسجيل محاولة' : 'Log Attempt'}</span>
                   </Button>
                 </div>

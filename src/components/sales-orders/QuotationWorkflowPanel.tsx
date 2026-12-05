@@ -33,6 +33,7 @@ import {
 import { Locale } from '../../types/domain';
 import { DataClassificationMode } from '../../types/hermes';
 import { Button } from '../ui/button';
+import { StatusBadge } from '../ui/status-badge';
 
 interface QuotationWorkflowPanelProps {
   locale: Locale;
@@ -147,7 +148,6 @@ export function QuotationWorkflowPanel({
         operationId?: string;
         recoveryAction?: 'check_existing' | 'new_attempt' | 'none';
       };
-      // Preserves any existing draftText cleanly!
       setDraftFailure({
         operationId: e.operationId || preOpId,
         recoveryAction: e.recoveryAction || 'new_attempt',
@@ -217,7 +217,6 @@ export function QuotationWorkflowPanel({
     setCheckingConsistency(true);
     setDraftNotice(null);
     try {
-      // Save latest unsaved text first if editable and changed
       if (!isApproved && draftText.trim() !== (inquiry.quotationDraftText || '').trim()) {
         await saveQuotationDraftRequest(inquiry.id, draftText, {
           source: 'manual_edit',
@@ -260,7 +259,6 @@ export function QuotationWorkflowPanel({
     setApproving(true);
     setApprovalError(null);
     try {
-      // Save any pending manual draft edit before locking snapshot
       if (draftText.trim() !== (inquiry.quotationDraftText || '').trim()) {
         await saveQuotationDraftRequest(inquiry.id, draftText, {
           source: 'manual_edit',
@@ -310,14 +308,14 @@ export function QuotationWorkflowPanel({
   return (
     <div
       data-testid={`quotation-workflow-panel-${inquiry.inquiryCode}`}
-      className="space-y-4 rounded-md border border-[#CBD5E1] bg-white p-4"
+      className="space-y-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
     >
-      {/* US-2.3: Server-Side Code Price Computation & Breakdown */}
-      <div className="space-y-3 border-b border-[#E2E8F0] pb-4">
+      {/* Code Price Computation */}
+      <div className="space-y-3 border-b border-[var(--border-subtle)] pb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Calculator className="h-4 w-4 text-[#0F2942]" />
-            <h4 className="text-xs font-bold text-[#0F172A]">
+            <Calculator className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+            <h4 className="type-caption font-semibold text-[var(--text-primary)]">
               {copy.breakdownSectionTitle}
             </h4>
           </div>
@@ -330,9 +328,8 @@ export function QuotationWorkflowPanel({
               disabled={computing || saving}
               onClick={() => void handleComputePrice()}
               data-testid={`compute-price-btn-${inquiry.inquiryCode}`}
-              className="h-7 px-3 text-[11px]"
             >
-              <Calculator className="h-3 w-3" />
+              <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
                 {computing ? copy.computingPriceLabel : copy.computePriceButton}
               </span>
@@ -344,7 +341,7 @@ export function QuotationWorkflowPanel({
           <div
             role="alert"
             data-testid={`compute-price-error-${inquiry.inquiryCode}`}
-            className="rounded border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]"
+            className="rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2 type-caption text-[var(--status-critical-fg)]"
           >
             {computeError}
           </div>
@@ -353,14 +350,14 @@ export function QuotationWorkflowPanel({
         {activeCalc && !pricingBlocked ? (
           <div
             data-testid={`price-breakdown-card-${inquiry.inquiryCode}`}
-            className="rounded-md border border-[#99F6E4] bg-[#F0FDFA] p-3 space-y-2.5 text-xs"
+            className="space-y-3 rounded-[var(--radius-base)] border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] p-3 type-caption"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-bold text-[#0F2942]">
+              <span className="font-semibold text-[var(--text-primary)]">
                 {copy.formulaAppliedLabel}:{' '}
-                <span className="font-mono text-[#0D9488]">{activeCalc.modeLabel}</span>
+                <span className="font-mono text-[var(--primary)]">{activeCalc.modeLabel}</span>
               </span>
-              <span className="font-mono text-[11px] text-[#334155]">
+              <span className="font-mono text-[var(--text-secondary)] tabular-nums">
                 {activeCalc.incoterm} · {activeCalc.quantityValue}{' '}
                 {activeCalc.quantityUnit} · {activeCalc.quoteCurrency}{' '}
                 {activeCalc.unitBasis}
@@ -368,38 +365,38 @@ export function QuotationWorkflowPanel({
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <div className="rounded border border-[#CCFBF1] bg-white p-2">
-                <div className="text-[10px] text-[#64748B]">
+              <div className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5">
+                <div className="text-[11px] text-[var(--text-muted)]">
                   {copy.perUnitCostsLabel}
                 </div>
-                <div className="mt-0.5 font-mono font-bold tabular-nums text-[#0F172A]">
+                <div className="mt-0.5 font-mono font-semibold tabular-nums text-[var(--text-primary)]">
                   {activeCalc.perUnitCostTotalQuoteCurr.toFixed(2)}{' '}
                   {activeCalc.quoteCurrency}
                 </div>
               </div>
-              <div className="rounded border border-[#CCFBF1] bg-white p-2">
-                <div className="text-[10px] text-[#64748B]">
+              <div className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5">
+                <div className="text-[11px] text-[var(--text-muted)]">
                   {copy.fixedCostsLabel}
                 </div>
-                <div className="mt-0.5 font-mono font-bold tabular-nums text-[#0F172A]">
+                <div className="mt-0.5 font-mono font-semibold tabular-nums text-[var(--text-primary)]">
                   {activeCalc.fixedCostTotalQuoteCurr.toFixed(2)}{' '}
                   {activeCalc.quoteCurrency}
                 </div>
               </div>
-              <div className="rounded border border-[#CCFBF1] bg-white p-2">
-                <div className="text-[10px] text-[#64748B]">
+              <div className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5">
+                <div className="text-[11px] text-[var(--text-muted)]">
                   {copy.totalCostLabel}
                 </div>
-                <div className="mt-0.5 font-mono font-bold tabular-nums text-[#0F172A]">
+                <div className="mt-0.5 font-mono font-semibold tabular-nums text-[var(--text-primary)]">
                   {activeCalc.totalCostQuoteCurr.toFixed(2)}{' '}
                   {activeCalc.quoteCurrency}
                 </div>
               </div>
-              <div className="rounded border border-[#CCFBF1] bg-white p-2">
-                <div className="text-[10px] text-[#64748B]">
+              <div className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5">
+                <div className="text-[11px] text-[var(--text-muted)]">
                   {copy.unroundedTotalLabel}
                 </div>
-                <div className="mt-0.5 font-mono font-bold tabular-nums text-[#0F172A]">
+                <div className="mt-0.5 font-mono font-semibold tabular-nums text-[var(--text-primary)]">
                   {activeCalc.unroundedTotalPrice.toFixed(2)}{' '}
                   {activeCalc.quoteCurrency}
                 </div>
@@ -407,40 +404,40 @@ export function QuotationWorkflowPanel({
             </div>
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              <div className="rounded border border-[#0D9488] bg-white p-2.5">
-                <div className="text-[10px] text-[#64748B]">
+              <div className="rounded-[var(--radius-base)] border border-[var(--primary)] bg-[var(--bg-surface)] p-2.5">
+                <div className="text-[11px] text-[var(--text-muted)]">
                   {copy.authoritativeUnitPriceLabel}
                 </div>
-                <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#0D9488]">
+                <div className="mt-0.5 font-mono text-[14px] font-semibold tabular-nums text-[var(--primary)]">
                   {activeCalc.authoritativeUnitPrice.toFixed(4)}{' '}
                   {activeCalc.quoteCurrency} {activeCalc.unitBasis}
                 </div>
-                <div className="text-[10px] font-mono text-[#64748B]">
+                <div className="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
                   {copy.displayedUnitPriceLabel}:{' '}
                   {activeCalc.displayedUnitPrice.toFixed(2)}{' '}
                   {activeCalc.quoteCurrency}
                 </div>
               </div>
 
-              <div className="rounded border border-[#0D9488] bg-white p-2.5">
-                <div className="text-[10px] text-[#64748B]">
+              <div className="rounded-[var(--radius-base)] border border-[var(--primary)] bg-[var(--bg-surface)] p-2.5">
+                <div className="text-[11px] text-[var(--text-muted)]">
                   {copy.reconciledTotalPriceLabel}
                 </div>
-                <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#0F2942]">
+                <div className="mt-0.5 font-mono text-[14px] font-semibold tabular-nums text-[var(--text-primary)]">
                   {activeCalc.reconciledTotalPrice.toFixed(2)}{' '}
                   {activeCalc.quoteCurrency}
                 </div>
-                <div className="text-[10px] font-mono text-[#64748B]">
+                <div className="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
                   {activeCalc.authoritativeUnitPrice.toFixed(4)} ×{' '}
                   {activeCalc.quantityValue}
                 </div>
               </div>
 
-              <div className="rounded border border-[#CCFBF1] bg-white p-2.5">
-                <div className="text-[10px] text-[#64748B]">
+              <div className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5">
+                <div className="text-[11px] text-[var(--text-muted)]">
                   {copy.roundingAdjustmentLabel}
                 </div>
-                <div className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#0F172A]">
+                <div className="mt-0.5 font-mono text-[14px] font-semibold tabular-nums text-[var(--text-primary)]">
                   {activeCalc.roundingAdjustment >= 0 ? '+' : ''}
                   {activeCalc.roundingAdjustment.toFixed(2)}{' '}
                   {activeCalc.quoteCurrency}
@@ -449,7 +446,7 @@ export function QuotationWorkflowPanel({
             </div>
           </div>
         ) : (
-          <div className="rounded border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2.5 text-xs text-[#64748B]">
+          <div className="rounded-[var(--radius-base)] border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface-muted)] px-3 py-2.5 type-caption text-[var(--text-muted)]">
             {pricingBlocked
               ? `Blocked — complete missing inputs (${missingPricingInputs.join(', ')}) and save cost inputs before computing price.`
               : `Enter pricing rule & % above and press "${copy.computePriceButton}".`}
@@ -457,20 +454,17 @@ export function QuotationWorkflowPanel({
         )}
       </div>
 
-      {/* US-2.4: Quotation Draft & Advisory Consistency Check */}
-      <div className="space-y-3 border-b border-[#E2E8F0] pb-4">
+      {/* Quotation Draft & Consistency Check */}
+      <div className="space-y-3 border-b border-[var(--border-subtle)] pb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-[#0F2942]" />
-            <h4 className="text-xs font-bold text-[#0F172A]">
+            <FileText className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+            <h4 className="type-caption font-semibold text-[var(--text-primary)]">
               {copy.quotationSectionTitle}
             </h4>
             {inquiry.quotationAiGenerated && (
-              <span
-                data-testid={`ai-generated-badge-${inquiry.inquiryCode}`}
-                className="rounded border border-[#99F6E4] bg-[#F0FDFA] px-2 py-0.5 text-[10px] font-bold text-[#0D9488]"
-              >
-                {copy.aiGeneratedDraftBadge}
+              <span data-testid={`ai-generated-badge-${inquiry.inquiryCode}`}>
+                <StatusBadge status="suggestion" label={copy.aiGeneratedDraftBadge} />
               </span>
             )}
           </div>
@@ -480,14 +474,13 @@ export function QuotationWorkflowPanel({
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
+                variant="ghost"
                 disabled={!hasCompletePrice || !aiEnabled || drafting || saving}
                 title={!hasCompletePrice ? copy.draftDisabledBlockedReason : undefined}
                 onClick={() => void handleDraftQuotation()}
                 data-testid={`draft-quotation-btn-${inquiry.inquiryCode}`}
-                className="h-7 px-2.5 text-[11px]"
               >
-                <Sparkles className="h-3 w-3 text-[#0D9488]" />
+                <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
                 <span>
                   {drafting ? copy.draftingQuotationLabel : copy.draftQuotationButton}
                 </span>
@@ -495,13 +488,12 @@ export function QuotationWorkflowPanel({
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
+                variant="ghost"
                 disabled={!draftText.trim() || checkingConsistency || saving}
                 onClick={() => void handleCheckConsistency()}
                 data-testid={`check-consistency-btn-${inquiry.inquiryCode}`}
-                className="h-7 px-2.5 text-[11px]"
               >
-                <ShieldCheck className="h-3 w-3 text-[#0F2942]" />
+                <ShieldCheck className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
                 <span>{copy.checkConsistencyButton}</span>
               </Button>
             </div>
@@ -509,13 +501,13 @@ export function QuotationWorkflowPanel({
         </div>
 
         {!hasCompletePrice && !isApproved && (
-          <p className="text-[11px] text-[#64748B]">
+          <p className="type-caption text-[var(--text-muted)]">
             {copy.draftDisabledBlockedReason}
           </p>
         )}
 
         {draftPartialNotice && (
-          <div className="rounded border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs text-[#92400E]">
+          <div className="rounded-[var(--radius-base)] border border-[var(--status-review-border)] bg-[var(--status-review-bg)] px-3 py-2 type-caption text-[var(--status-review-fg)]">
             {draftPartialNotice}
           </div>
         )}
@@ -524,7 +516,7 @@ export function QuotationWorkflowPanel({
           <div
             role="alert"
             data-testid={`draft-failure-alert-${inquiry.inquiryCode}`}
-            className="rounded border border-[#FECACA] bg-[#FEF2F2] p-2.5 text-xs text-[#991B1B] space-y-2"
+            className="space-y-2 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] p-3 type-caption text-[var(--status-critical-fg)]"
           >
             <div>{draftFailure.message}</div>
             <div className="flex flex-wrap gap-2">
@@ -532,22 +524,20 @@ export function QuotationWorkflowPanel({
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   disabled={recoveringDraft}
                   onClick={() => void handleRecoverDraft('check_existing')}
-                  className="h-7 bg-white px-2.5 text-[11px]"
                 >
-                  <RefreshCw className="h-3 w-3" />
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{assistantCopy.checkStatusButton}</span>
                 </Button>
               )}
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 disabled={recoveringDraft}
                 onClick={() => void handleRecoverDraft('new_attempt')}
-                className="h-7 bg-white px-2.5 text-[11px]"
               >
                 <span>{assistantCopy.tryAgainButton}</span>
               </Button>
@@ -556,7 +546,7 @@ export function QuotationWorkflowPanel({
         )}
 
         {draftNotice && (
-          <div className="rounded border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 py-1.5 text-xs text-[#065F46]">
+          <div className="rounded-[var(--radius-base)] border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] px-3 py-2 type-caption text-[var(--status-verified-fg)]">
             {draftNotice}
           </div>
         )}
@@ -564,22 +554,26 @@ export function QuotationWorkflowPanel({
         {isApproved ? (
           <div
             data-testid={`approved-draft-readonly-${inquiry.inquiryCode}`}
-            className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs whitespace-pre-wrap text-[#0F172A] leading-relaxed"
+            className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3 type-body whitespace-pre-wrap text-[var(--text-primary)]"
           >
             {inquiry.approvedSnapshot?.draftText || inquiry.quotationDraftText}
           </div>
         ) : (
           <div className="space-y-2">
-            <label className="block text-[11px] font-semibold text-[#334155]">
+            <label
+              htmlFor={`quotation-draft-textarea-${inquiry.inquiryCode}`}
+              className="block type-caption font-semibold text-[var(--text-secondary)]"
+            >
               {copy.quotationTextLabel}
             </label>
             <textarea
+              id={`quotation-draft-textarea-${inquiry.inquiryCode}`}
               rows={5}
               value={draftText}
               onChange={(e) => setDraftText(e.target.value)}
               data-testid={`quotation-draft-textarea-${inquiry.inquiryCode}`}
               placeholder="Generate an AI-assisted draft from computed figures or enter your quotation text directly..."
-              className="w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0D9488]"
+              className="w-full rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
             />
             <div className="flex justify-end">
               <Button
@@ -589,7 +583,6 @@ export function QuotationWorkflowPanel({
                 disabled={savingDraft || saving}
                 onClick={() => void handleSaveDraftText()}
                 data-testid={`save-quotation-draft-btn-${inquiry.inquiryCode}`}
-                className="h-7 px-3 text-[11px]"
               >
                 <span>{copy.saveQuotationDraftButton}</span>
               </Button>
@@ -601,17 +594,17 @@ export function QuotationWorkflowPanel({
         {visibleIssues.length > 0 && (
           <div
             data-testid={`consistency-issues-box-${inquiry.inquiryCode}`}
-            className="space-y-2 rounded-md border border-[#FCD34D] bg-[#FFFBEB] p-3 text-xs text-[#92400E]"
+            className="space-y-2 rounded-[var(--radius-base)] border border-[var(--status-review-border)] bg-[var(--status-review-bg)] p-3 type-caption text-[var(--status-review-fg)]"
           >
-            <div className="flex items-center gap-1.5 font-bold">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#D97706]" />
+            <div className="flex items-center gap-1.5 font-semibold">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{copy.consistencyIssuesTitle}</span>
             </div>
             <div className="space-y-2">
               {visibleIssues.map((issue) => (
                 <div
                   key={issue.id}
-                  className="rounded border border-[#FDE68A] bg-white p-2.5 text-[11px] text-[#0F172A] space-y-1.5"
+                  className="space-y-1.5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-[var(--text-primary)]"
                 >
                   <div>{issue.message}</div>
                   {issue.proposal && !isApproved && (
@@ -623,7 +616,6 @@ export function QuotationWorkflowPanel({
                         disabled={savingDraft}
                         onClick={() => void handleApplyConsistencyProposal(issue)}
                         data-testid={`apply-consistency-fix-${issue.id}`}
-                        className="h-6 px-2.5 text-[10px]"
                       >
                         {copy.applyFixButton}
                       </Button>
@@ -634,7 +626,6 @@ export function QuotationWorkflowPanel({
                         onClick={() =>
                           setDismissedIssueIds((prev) => new Set(prev).add(issue.id))
                         }
-                        className="h-6 px-2 text-[10px]"
                       >
                         {copy.dismissIssueButton}
                       </Button>
@@ -647,38 +638,36 @@ export function QuotationWorkflowPanel({
         )}
       </div>
 
-      {/* US-2.5: Quotation Approval, Immutable Snapshot, & Version History */}
+      {/* Quotation Approval, Immutable Snapshot & Version History */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             {isApproved ? (
-              <Lock className="h-4 w-4 text-[#065F46]" />
+              <Lock className="h-4 w-4 text-[var(--status-verified-fg)]" aria-hidden="true" />
             ) : (
-              <FileCheck2 className="h-4 w-4 text-[#0F2942]" />
+              <FileCheck2 className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
             )}
-            <h4 className="text-xs font-bold text-[#0F172A]">
+            <h4 className="type-caption font-semibold text-[var(--text-primary)] tabular-nums">
               {copy.approvalSectionTitle} · v{inquiry.activeQuotationVersion || 1}
             </h4>
           </div>
 
-          <span
-            data-testid={`quotation-version-status-${inquiry.inquiryCode}`}
-            className={
-              isApproved
-                ? 'rounded border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-bold text-[#065F46]'
-                : 'rounded border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-0.5 text-[10px] font-bold text-[#334155]'
-            }
-          >
-            {isApproved ? copy.statusApprovedLabel : copy.statusDraftLabel}
-          </span>
+          <div data-testid={`quotation-version-status-${inquiry.inquiryCode}`}>
+            <StatusBadge
+              status={isApproved ? 'verified' : 'unknown'}
+              label={isApproved ? copy.statusApprovedLabel : copy.statusDraftLabel}
+            />
+          </div>
         </div>
 
-        <p className="text-[11px] text-[#64748B]">{copy.prototypeApprovalNotice}</p>
+        <p className="type-caption text-[var(--text-muted)]">
+          {copy.prototypeApprovalNotice}
+        </p>
 
         {approvalError && (
           <div
             role="alert"
-            className="rounded border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]"
+            className="rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2 type-caption text-[var(--status-critical-fg)]"
           >
             {approvalError}
           </div>
@@ -687,7 +676,7 @@ export function QuotationWorkflowPanel({
         {!isApproved ? (
           <div className="space-y-2">
             {approveBlockedReason && (
-              <div className="text-[11px] text-[#92400E]">
+              <div className="type-caption text-[var(--status-review-fg)]">
                 {approveBlockedReason}
               </div>
             )}
@@ -696,22 +685,21 @@ export function QuotationWorkflowPanel({
               <Button
                 type="button"
                 size="sm"
-                variant="default"
+                variant="primary"
                 disabled={Boolean(approveBlockedReason) || approving || saving}
                 onClick={() => setConfirmingApproval(true)}
                 data-testid={`approve-quotation-btn-${inquiry.inquiryCode}`}
-                className="h-8 px-3 text-xs"
               >
-                <CheckCircle2 className="h-3.5 w-3.5" />
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{copy.approveButton}</span>
               </Button>
             ) : (
               <div
                 data-testid={`approve-confirm-box-${inquiry.inquiryCode}`}
-                className="rounded-md border border-[#0D9488] bg-[#F0FDFA] p-3 text-xs text-[#0F2942] space-y-2"
+                className="space-y-2 rounded-[var(--radius-base)] border border-[var(--primary-tint-border)] bg-[var(--primary-tint)] p-3 type-caption text-[var(--text-primary)]"
               >
-                <div className="font-bold">{copy.approveConfirmTitle}</div>
-                <p>
+                <div className="font-semibold">{copy.approveConfirmTitle}</div>
+                <p className="text-[var(--text-secondary)]">
                   {copy.approveConfirmMessage.replace(
                     '{version}',
                     String(inquiry.activeQuotationVersion || 1)
@@ -721,11 +709,10 @@ export function QuotationWorkflowPanel({
                   <Button
                     type="button"
                     size="sm"
-                    variant="secondary"
+                    variant="primary"
                     disabled={approving}
                     onClick={() => void handleConfirmApprove()}
                     data-testid={`confirm-approve-quotation-btn-${inquiry.inquiryCode}`}
-                    className="h-7 px-3 text-[11px]"
                   >
                     <span>{copy.approveConfirmAction}</span>
                   </Button>
@@ -736,7 +723,6 @@ export function QuotationWorkflowPanel({
                     disabled={approving}
                     onClick={() => setConfirmingApproval(false)}
                     data-testid={`cancel-approve-quotation-btn-${inquiry.inquiryCode}`}
-                    className="h-7 px-2.5 text-[11px]"
                   >
                     <span>{copy.cancelApprovalAction}</span>
                   </Button>
@@ -746,7 +732,7 @@ export function QuotationWorkflowPanel({
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#A7F3D0] bg-[#ECFDF5] p-3 text-xs text-[#065F46]">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-base)] border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] p-3 type-caption text-[var(--status-verified-fg)]">
               <span>{copy.readOnlySnapshotNotice}</span>
               <Button
                 type="button"
@@ -755,9 +741,8 @@ export function QuotationWorkflowPanel({
                 disabled={creatingVersion}
                 onClick={() => void handleCreateNewVersion()}
                 data-testid={`create-new-version-btn-${inquiry.inquiryCode}`}
-                className="h-7 px-3 text-[11px]"
               >
-                <PlusCircle className="h-3.5 w-3.5" />
+                <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{copy.createNewVersionButton}</span>
               </Button>
             </div>
@@ -765,41 +750,41 @@ export function QuotationWorkflowPanel({
             {inquiry.approvedSnapshot && (
               <div
                 data-testid={`approved-snapshot-card-${inquiry.inquiryCode}`}
-                className="rounded-md border border-[#CBD5E1] bg-[#F8FAFC] p-3 text-xs space-y-2"
+                className="space-y-2 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3 type-caption"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-[#0F2942]">
-                  <span>
+                <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-[var(--text-primary)]">
+                  <span className="tabular-nums">
                     {copy.approvedSnapshotTitle} · v
                     {inquiry.approvedSnapshot.version}
                   </span>
-                  <span className="font-mono text-[11px] font-normal text-[#475569]">
+                  <span className="font-mono font-normal tabular-nums text-[var(--text-muted)]">
                     {new Date(inquiry.approvedSnapshot.approvedAt).toLocaleString()}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 text-[11px]">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <div>
-                    <span className="text-[#64748B]">Item: </span>
-                    <span className="font-semibold">
+                    <span className="text-[var(--text-muted)]">Item: </span>
+                    <span className="font-semibold text-[var(--text-primary)]">
                       {inquiry.approvedSnapshot.offeredItem.product} /{' '}
                       {inquiry.approvedSnapshot.offeredItem.variety}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#64748B]">Quantity: </span>
-                    <span className="font-mono font-semibold">
+                    <span className="text-[var(--text-muted)]">Quantity: </span>
+                    <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
                       {inquiry.approvedSnapshot.quantityValue}{' '}
                       {inquiry.approvedSnapshot.quantityUnit}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#64748B]">Incoterm: </span>
-                    <span className="font-mono font-semibold">
+                    <span className="text-[var(--text-muted)]">Incoterm: </span>
+                    <span className="font-mono font-semibold text-[var(--text-primary)]">
                       {inquiry.approvedSnapshot.incoterm}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#64748B]">Approved Total: </span>
-                    <span className="font-mono font-bold text-[#065F46]">
+                    <span className="text-[var(--text-muted)]">Approved Total: </span>
+                    <span className="font-mono font-semibold tabular-nums text-[var(--status-verified-fg)]">
                       {inquiry.approvedSnapshot.calculation.reconciledTotalPrice.toFixed(2)}{' '}
                       {inquiry.approvedSnapshot.calculation.quoteCurrency}
                     </span>
@@ -810,40 +795,41 @@ export function QuotationWorkflowPanel({
           </div>
         )}
 
-        {/* Version History Viewer (US-2.5 / US-2.6) */}
+        {/* Version History Viewer */}
         {versions.length > 0 && (
           <div
             data-testid={`quotation-version-history-${inquiry.inquiryCode}`}
-            className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2"
+            className="space-y-2 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3"
           >
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#0F2942]">
-              <History className="h-3.5 w-3.5" />
+            <div className="flex items-center gap-1.5 type-caption font-semibold text-[var(--text-primary)]">
+              <History className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
               <span>{copy.versionHistoryTitle}</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {versions.map((ver) => {
                 const isSelected = inspectedVersionNumber === ver.version;
                 return (
-                  <button
+                  <Button
                     key={ver.version}
                     type="button"
+                    size="sm"
+                    variant={isSelected ? 'secondary' : 'ghost'}
                     onClick={() =>
                       setInspectedVersionNumber((prev) =>
                         prev === ver.version ? null : ver.version
                       )
                     }
-                    className={`rounded border px-2 py-1 text-[11px] font-medium ${
+                    className={
                       isSelected
-                        ? 'border-[#0D9488] bg-[#F0FDFA] text-[#0F2942]'
-                        : 'border-[#CBD5E1] bg-white text-[#334155]'
-                    }`}
+                        ? 'border-[var(--primary-tint-border)] bg-[var(--primary-tint)] text-[var(--primary)] tabular-nums'
+                        : 'tabular-nums'
+                    }
                   >
-                    v{ver.version} ·{' '}
-                    {ver.status === 'approved' ? 'Approved' : 'Draft'}
+                    v{ver.version} · {ver.status === 'approved' ? 'Approved' : 'Draft'}
                     {ver.calculation
                       ? ` (${ver.calculation.reconciledTotalPrice.toFixed(2)} ${ver.calculation.quoteCurrency})`
                       : ''}
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -851,16 +837,16 @@ export function QuotationWorkflowPanel({
             {inspectedVersion && (
               <div
                 data-testid={`inspected-version-detail-v${inspectedVersion.version}`}
-                className="rounded border border-[#CBD5E1] bg-white p-2.5 text-[11px] space-y-1.5"
+                className="space-y-1.5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 type-caption"
               >
-                <div className="font-bold text-[#0F2942]">
+                <div className="font-semibold text-[var(--text-primary)] tabular-nums">
                   v{inspectedVersion.version} ({inspectedVersion.status}) — Read-Only View
                 </div>
                 {inspectedVersion.snapshot ? (
                   <div className="space-y-1">
                     <div>
-                      <span className="text-[#64748B]">Snapshot Total: </span>
-                      <span className="font-mono font-bold">
+                      <span className="text-[var(--text-muted)]">Snapshot Total: </span>
+                      <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
                         {inspectedVersion.snapshot.calculation.reconciledTotalPrice.toFixed(
                           2
                         )}{' '}
@@ -872,20 +858,22 @@ export function QuotationWorkflowPanel({
                         {inspectedVersion.snapshot.calculation.modeLabel})
                       </span>
                     </div>
-                    <div className="whitespace-pre-wrap text-[#334155]">
+                    <div className="whitespace-pre-wrap text-[var(--text-secondary)]">
                       {inspectedVersion.snapshot.draftText}
                     </div>
                   </div>
                 ) : (
                   <div className="space-y-1">
                     <div>
-                      <span className="text-[#64748B]">Quantity / Term: </span>
-                      {inspectedVersion.quantityValue ?? '—'}{' '}
-                      {inspectedVersion.quantityUnit} ·{' '}
-                      {inspectedVersion.incoterm || '—'}
+                      <span className="text-[var(--text-muted)]">Quantity / Term: </span>
+                      <span className="tabular-nums text-[var(--text-primary)]">
+                        {inspectedVersion.quantityValue ?? '—'}{' '}
+                        {inspectedVersion.quantityUnit} ·{' '}
+                        {inspectedVersion.incoterm || '—'}
+                      </span>
                     </div>
                     {inspectedVersion.draftText && (
-                      <div className="whitespace-pre-wrap text-[#334155]">
+                      <div className="whitespace-pre-wrap text-[var(--text-secondary)]">
                         {inspectedVersion.draftText}
                       </div>
                     )}

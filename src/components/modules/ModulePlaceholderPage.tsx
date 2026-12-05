@@ -10,6 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from '../ui/card';
+import { StatusBadge } from '../ui/status-badge';
 
 interface ModulePlaceholderPageProps {
   locale: Locale;
@@ -29,29 +30,23 @@ export function ModulePlaceholderPage({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 border-b border-[#E2E8F0] pb-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-4 border-b border-[var(--border-subtle)] pb-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
-            <span className="font-semibold text-[#0F2942]">{sectionLabel}</span>
+          <div className="flex flex-wrap items-center gap-2 type-caption">
+            <span className="font-semibold text-[var(--text-primary)]">{sectionLabel}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-semibold text-[#D97706]">
-              {t.placeholder.statusLabel}
-            </span>
+            <StatusBadge status="review" label={t.placeholder.statusLabel} showIcon={false} />
             <span aria-hidden="true">·</span>
             <span>
               {t.placeholder.phasePrefix}: {module.phaseHint}
             </span>
           </div>
-          <h1 className="mt-1 font-display text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
-            {copy.title}
-          </h1>
-          <p className="mt-1 text-xs text-[#64748B] max-w-2xl">
-            {copy.shortDesc}
-          </p>
+          <h1 className="mt-1 type-page-title">{copy.title}</h1>
+          <p className="mt-1 type-caption max-w-2xl">{copy.shortDesc}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button variant="outline" size="sm" onClick={onReturnDashboard}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={onReturnDashboard}>
             <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
             <span>{t.placeholder.returnToDashboard}</span>
           </Button>
@@ -63,13 +58,13 @@ export function ModulePlaceholderPage({
         <Card className="lg:col-span-6">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-[#0F2942]" />
+              <ShieldCheck className="h-4 w-4 text-[var(--primary)]" />
               <CardTitle>{t.placeholder.erpResponsibilitiesTitle}</CardTitle>
             </div>
             <CardDescription>{t.placeholder.noDirectDbNote}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4 text-xs">
-            <ul className="list-disc ps-4 space-y-1.5 text-[#0F172A]">
+          <CardContent className="space-y-4 type-body">
+            <ul className="list-disc ps-4 space-y-1.5 text-[var(--text-secondary)]">
               {module.erpResponsibilities.map((item, idx) => (
                 <li key={idx} className="leading-relaxed">
                   {item}
@@ -78,31 +73,29 @@ export function ModulePlaceholderPage({
             </ul>
 
             {module.supportedFulfillmentModes && (
-              <div className="border-t border-[#E2E8F0] pt-3">
-                <div className="font-semibold text-[#475569] mb-1">
+              <div className="border-t border-[var(--border-subtle)] pt-3">
+                <div className="type-caption font-semibold text-[var(--text-secondary)] mb-1">
                   {t.placeholder.fulfillmentTitle}
                 </div>
-                <div className="text-[#0F172A]">
+                <div className="text-[var(--text-primary)]">
                   {module.supportedFulfillmentModes.join(' · ')}
                 </div>
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-3 border-t border-[#E2E8F0] pt-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-subtle)] pt-3 sm:grid-cols-2">
               <div>
-                <div className="flex items-center gap-1 text-[11px] font-medium text-[#64748B]">
+                <div className="flex items-center gap-1 type-caption">
                   <Lock className="h-3 w-3" />
                   <span>{t.placeholder.permissionLabel}</span>
                 </div>
-                <div className="mt-0.5 font-mono text-[11px] font-semibold text-[#0F172A]">
+                <div className="mt-0.5 font-mono type-caption font-semibold text-[var(--text-primary)]">
                   {module.requiredPermission}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] font-medium text-[#64748B]">
-                  {t.placeholder.routeLabel}
-                </div>
-                <div className="mt-0.5 font-mono text-[11px] font-semibold text-[#0D9488]">
+                <div className="type-caption">{t.placeholder.routeLabel}</div>
+                <div className="mt-0.5 font-mono type-caption font-semibold text-[var(--primary)]">
                   {module.routePath}
                 </div>
               </div>
@@ -113,43 +106,43 @@ export function ModulePlaceholderPage({
         <Card className="lg:col-span-6">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <Database className="h-4 w-4 text-[#0D9488]" />
+              <Database className="h-4 w-4 text-[var(--primary)]" />
               <CardTitle>{t.placeholder.plannedSchemaTitle}</CardTitle>
             </div>
             <CardDescription>
               PostgreSQL multi-tenant schema entities scoped by tenant_id, company_id, and branch_id.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-5 text-xs">
+          <CardContent className="space-y-5 type-body">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {module.plannedEntities.map((table) => (
                 <div
                   key={table}
-                  className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-mono text-[11px] font-medium text-[#0F172A]"
+                  className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] px-3 py-2 font-mono type-caption font-medium text-[var(--text-primary)]"
                 >
                   public.{table}
                 </div>
               ))}
             </div>
 
-            <div className="border-t border-[#E2E8F0] pt-3 space-y-2">
-              <div className="flex items-center gap-1.5 font-semibold text-[#0F2942]">
-                <Bot className="h-3.5 w-3.5 text-[#0D9488]" />
+            <div className="border-t border-[var(--border-subtle)] pt-3 space-y-2">
+              <div className="flex items-center gap-1.5 type-caption font-semibold text-[var(--text-primary)]">
+                <Bot className="h-3.5 w-3.5 text-[var(--primary)]" />
                 <span>{t.placeholder.hermesTouchpointsTitle}</span>
               </div>
-              <ul className="list-disc ps-4 space-y-1 text-[#475569]">
+              <ul className="list-disc ps-4 space-y-1 type-caption text-[var(--text-secondary)]">
                 {module.hermesAgentTouchpoints.map((pt, idx) => (
                   <li key={idx}>{pt}</li>
                 ))}
               </ul>
             </div>
 
-            <div className="border-t border-[#E2E8F0] pt-3 space-y-2">
-              <div className="flex items-center gap-1.5 font-semibold text-[#0F2942]">
-                <Workflow className="h-3.5 w-3.5 text-[#0F2942]" />
+            <div className="border-t border-[var(--border-subtle)] pt-3 space-y-2">
+              <div className="flex items-center gap-1.5 type-caption font-semibold text-[var(--text-primary)]">
+                <Workflow className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                 <span>{t.placeholder.n8nTitle}</span>
               </div>
-              <ul className="list-disc ps-4 space-y-1 text-[#475569]">
+              <ul className="list-disc ps-4 space-y-1 type-caption text-[var(--text-secondary)]">
                 {module.n8nAutomations.map((auto, idx) => (
                   <li key={idx}>{auto}</li>
                 ))}

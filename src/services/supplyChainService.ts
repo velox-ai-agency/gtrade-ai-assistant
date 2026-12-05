@@ -1,3 +1,4 @@
+import { companyFetch } from './companyContext';
 import { DataClassificationMode } from '../types/hermes';
 import {
   MrlLabStatus,
@@ -22,7 +23,7 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
 }
 
 export async function fetchSupplyChainSnapshot(): Promise<SupplyChainSnapshot> {
-  const res = await fetch('/api/supply-chain/snapshot');
+  const res = await companyFetch('/api/supply-chain/snapshot');
   if (!res.ok) {
     throw new Error(await readErrorMessage(res, 'Unable to load supply chain workspace.'));
   }
@@ -46,7 +47,7 @@ export async function createSupplyChainSupplierRequest(payload: {
   initialBlockCode?: string;
   notes?: string;
 }): Promise<{ supplier: SupplyChainSupplier; snapshot: SupplyChainSnapshot }> {
-  const res = await fetch('/api/supply-chain/suppliers', {
+  const res = await companyFetch('/api/supply-chain/suppliers', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -68,7 +69,7 @@ export async function updateSupplyChainSupplierRequest(
     notes?: string;
   }
 ): Promise<SupplyChainSnapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/supply-chain/suppliers/${encodeURIComponent(supplierId)}`,
     {
       method: 'PATCH',
@@ -92,7 +93,7 @@ export async function addSupplierBlockRequest(
     ggnPlotRef?: string;
   }
 ): Promise<SupplyChainSnapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/supply-chain/suppliers/${encodeURIComponent(supplierId)}/blocks`,
     {
       method: 'POST',
@@ -120,7 +121,7 @@ export async function createSupplyChainPoRequest(payload: {
   receivingFacility?: string;
   notes?: string;
 }): Promise<{ purchaseOrder: SupplyChainPurchaseOrder; snapshot: SupplyChainSnapshot }> {
-  const res = await fetch('/api/supply-chain/purchase-orders', {
+  const res = await companyFetch('/api/supply-chain/purchase-orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -137,7 +138,7 @@ export async function createSupplyChainPoRequest(payload: {
 export async function approveSupplyChainPoRequest(
   poId: string
 ): Promise<SupplyChainSnapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/supply-chain/purchase-orders/${encodeURIComponent(poId)}/approve`,
     { method: 'POST' }
   );
@@ -151,7 +152,7 @@ export async function cancelSupplyChainPoRequest(
   poId: string,
   reason?: string
 ): Promise<SupplyChainSnapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/supply-chain/purchase-orders/${encodeURIComponent(poId)}/cancel`,
     {
       method: 'POST',
@@ -179,7 +180,7 @@ export async function recordGoodsReceiptRequest(payload: {
   inspectorName?: string;
   notes?: string;
 }): Promise<{ inspection: QcInspectionRecord; snapshot: SupplyChainSnapshot }> {
-  const res = await fetch('/api/supply-chain/qc-receipts', {
+  const res = await companyFetch('/api/supply-chain/qc-receipts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -204,7 +205,7 @@ export async function decideQcInspectionRequest(
     notes?: string;
   }
 ): Promise<SupplyChainSnapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/supply-chain/qc-receipts/${encodeURIComponent(inspectionId)}`,
     {
       method: 'PATCH',
@@ -222,7 +223,7 @@ export async function fetchSupplyChainAdvisoryRequest(
   moduleId: 'farms_suppliers' | 'procurement_sourcing' | 'receiving_qc',
   dataScope: DataClassificationMode
 ): Promise<SupplyChainAiAdvisory> {
-  const res = await fetch('/api/supply-chain/advisory', {
+  const res = await companyFetch('/api/supply-chain/advisory', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ moduleId, dataScope }),

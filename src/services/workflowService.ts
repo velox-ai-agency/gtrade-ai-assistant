@@ -1,3 +1,4 @@
+import { companyFetch } from './companyContext';
 import { DataClassificationMode } from '../types/hermes';
 import { ModuleId } from '../types/navigation';
 import {
@@ -20,7 +21,7 @@ async function handleJsonResponse<T>(res: Response): Promise<T> {
 }
 
 export async function fetchWorkflowEngineSnapshot(): Promise<WorkflowEngineSnapshot> {
-  const res = await fetch('/api/workflow/state');
+  const res = await companyFetch('/api/workflow/state');
   return handleJsonResponse<WorkflowEngineSnapshot>(res);
 }
 
@@ -33,7 +34,7 @@ export async function createWorkflowRuleRequest(input: {
   secondRoleLabel?: string;
   slaHours?: number;
 }): Promise<WorkflowEngineSnapshot> {
-  const res = await fetch('/api/workflow/rules', {
+  const res = await companyFetch('/api/workflow/rules', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -45,7 +46,7 @@ export async function updateWorkflowRuleRequest(
   ruleId: string,
   patch: { enabled?: boolean; slaHours?: number }
 ): Promise<WorkflowEngineSnapshot> {
-  const res = await fetch(`/api/workflow/rules/${encodeURIComponent(ruleId)}`, {
+  const res = await companyFetch(`/api/workflow/rules/${encodeURIComponent(ruleId)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
@@ -63,7 +64,7 @@ export async function createCustomApprovalRequestCall(input: {
   linkedModuleId?: ModuleId;
   referenceCode?: string;
 }): Promise<WorkflowEngineSnapshot> {
-  const res = await fetch('/api/workflow/approvals', {
+  const res = await companyFetch('/api/workflow/approvals', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -78,7 +79,7 @@ export async function decideApprovalItemRequest(input: {
   reviewerNote?: string;
   actorLabel?: string;
 }): Promise<WorkflowEngineSnapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/workflow/approvals/${encodeURIComponent(input.source)}/${encodeURIComponent(
       input.id
     )}/decision`,
@@ -106,7 +107,7 @@ export async function createTaskAssignmentRequest(input: {
   linkedRecordRef?: string;
   notes?: string;
 }): Promise<WorkflowEngineSnapshot> {
-  const res = await fetch('/api/workflow/tasks', {
+  const res = await companyFetch('/api/workflow/tasks', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -123,7 +124,7 @@ export async function updateTaskAssignmentRequest(
     notes?: string;
   }
 ): Promise<WorkflowEngineSnapshot> {
-  const res = await fetch(`/api/workflow/tasks/${encodeURIComponent(taskId)}`, {
+  const res = await companyFetch(`/api/workflow/tasks/${encodeURIComponent(taskId)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
@@ -135,7 +136,7 @@ export async function escalateOverdueWorkflowsRequest(): Promise<{
   escalatedCount: number;
   snapshot: WorkflowEngineSnapshot;
 }> {
-  const res = await fetch('/api/workflow/tasks/escalate-overdue', {
+  const res = await companyFetch('/api/workflow/tasks/escalate-overdue', {
     method: 'POST',
   });
   return handleJsonResponse<{
@@ -147,7 +148,7 @@ export async function escalateOverdueWorkflowsRequest(): Promise<{
 export async function generateWorkflowTriageRequest(
   dataScope: DataClassificationMode
 ): Promise<WorkflowEngineSnapshot> {
-  const res = await fetch('/api/workflow/triage', {
+  const res = await companyFetch('/api/workflow/triage', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ dataScope }),

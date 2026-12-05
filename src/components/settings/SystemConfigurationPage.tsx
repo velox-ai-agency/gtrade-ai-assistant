@@ -9,7 +9,6 @@ import {
   RefreshCw,
   Save,
   Server,
-  ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react';
 import { getTranslations } from '../../i18n';
@@ -27,8 +26,11 @@ import {
   SystemRuntimeSettingsPayload,
 } from '../../types/systemSettings';
 import { Button } from '../ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { FormField } from '../ui/form-field';
 import { Input } from '../ui/input';
 import { Select } from '../ui/select';
+import { StatusBadge } from '../ui/status-badge';
 
 interface SystemConfigurationPageProps {
   locale: Locale;
@@ -54,7 +56,6 @@ export function SystemConfigurationPage({
     hermesStatus
   );
 
-  // Editable form state (strictly non-secret configuration fields only)
   const [mode, setMode] = useState<AppEnvironmentMode>('demo');
   const [liveProvider, setLiveProvider] = useState<LiveAiProvider>('hermes');
   const [hermesBaseUrl, setHermesBaseUrl] = useState('');
@@ -167,52 +168,57 @@ export function SystemConfigurationPage({
   return (
     <div className="space-y-6" data-testid="system-configuration-page">
       {/* Header & Action Bar */}
-      <div className="flex flex-col gap-4 rounded-xl border border-[#E2E8F0] bg-white p-6 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#0D9488]">
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>{t.modules.system_configuration.title}</span>
+      <Card>
+        <CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 type-caption font-semibold uppercase tracking-wider text-[var(--primary)]">
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t.modules.system_configuration.title}</span>
+            </div>
+            <h1 className="type-page-title text-[var(--text-primary)]">
+              {copy.pageTitle}
+            </h1>
+            <p className="max-w-3xl type-body text-[var(--text-secondary)]">
+              {copy.pageSubtitle}
+            </p>
           </div>
-          <h1 className="font-display text-2xl font-bold text-[#0F172A]">
-            {copy.pageTitle}
-          </h1>
-          <p className="max-w-3xl text-sm text-[#475569] leading-relaxed">
-            {copy.pageSubtitle}
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => void handleTestConnection()}
-            disabled={loading || testing || saving}
-            data-testid="test-runtime-connection-btn"
-          >
-            <RefreshCw className={`h-4 w-4 ${testing ? 'animate-spin' : ''}`} />
-            <span>{testing ? copy.testingButton : copy.testConnectionButton}</span>
-          </Button>
-          <Button
-            type="button"
-            variant="default"
-            onClick={() => void handleSave()}
-            disabled={loading || saving || testing}
-            data-testid="save-runtime-settings-btn"
-          >
-            <Save className="h-4 w-4" />
-            <span>{saving ? copy.savingButton : copy.saveButton}</span>
-          </Button>
-        </div>
-      </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => void handleTestConnection()}
+              disabled={loading || testing || saving}
+              data-testid="test-runtime-connection-btn"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${testing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{testing ? copy.testingButton : copy.testConnectionButton}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => void handleSave()}
+              disabled={loading || saving || testing}
+              data-testid="save-runtime-settings-btn"
+            >
+              <Save className="h-4 w-4" aria-hidden="true" />
+              <span>{saving ? copy.savingButton : copy.saveButton}</span>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Feedback Alerts */}
       {errorMsg && (
         <div
           role="alert"
           data-testid="settings-error-banner"
-          className="flex items-start gap-2.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs text-[#991B1B]"
+          className="flex items-start gap-2.5 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-4 py-3 type-caption text-[var(--status-critical-fg)]"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       )}
@@ -221,130 +227,108 @@ export function SystemConfigurationPage({
         <div
           role="status"
           data-testid="settings-saved-banner"
-          className="flex items-center gap-2.5 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-3 text-xs font-medium text-[#0F766E]"
+          className="flex items-center gap-2.5 rounded-[var(--radius-base)] border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] px-4 py-3 type-caption font-medium text-[var(--status-verified-fg)]"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{savedNotice}</span>
         </div>
       )}
 
       {/* Active Runtime Summary Strip */}
       {payload && (
-        <div
-          data-testid="effective-runtime-summary"
-          className="grid grid-cols-1 gap-4 rounded-xl border border-[#E2E8F0] bg-white p-5 sm:grid-cols-2 lg:grid-cols-4"
-        >
-          <div className="space-y-1">
-            <div className="text-[11px] font-medium uppercase tracking-wide text-[#64748B]">
-              {copy.effectiveModeLabel}
+        <Card data-testid="effective-runtime-summary">
+          <CardContent className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1">
+              <div className="type-caption font-medium uppercase tracking-wide text-[var(--text-muted)]">
+                {copy.effectiveModeLabel}
+              </div>
+              <div className="flex items-center gap-2 type-body font-semibold text-[var(--text-primary)]">
+                <StatusBadge
+                  status={payload.effective.mode === 'live' ? 'verified' : 'suggestion'}
+                  label={
+                    payload.effective.mode === 'demo'
+                      ? copy.activeBannerDemo
+                      : copy.activeBannerLive
+                  }
+                />
+              </div>
             </div>
-            <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
-              <span
-                className={`inline-block h-2.5 w-2.5 rounded-full ${
-                  payload.effective.mode === 'demo'
-                    ? 'bg-[#0D9488]'
-                    : 'bg-[#0F2942]'
-                }`}
-              />
-              <span>
-                {payload.effective.mode === 'demo'
-                  ? copy.activeBannerDemo
-                  : copy.activeBannerLive}
-              </span>
-            </div>
-          </div>
 
-          <div className="space-y-1">
-            <div className="text-[11px] font-medium uppercase tracking-wide text-[#64748B]">
-              {copy.effectiveAiLabel}
+            <div className="space-y-1">
+              <div className="type-caption font-medium uppercase tracking-wide text-[var(--text-muted)]">
+                {copy.effectiveAiLabel}
+              </div>
+              <div className="type-body font-semibold text-[var(--text-primary)]">
+                {payload.effective.activeAiLabel}
+              </div>
             </div>
-            <div className="text-sm font-semibold text-[#0F172A]">
-              {payload.effective.activeAiLabel}
-            </div>
-          </div>
 
-          <div className="space-y-1">
-            <div className="text-[11px] font-medium uppercase tracking-wide text-[#64748B]">
-              {copy.effectiveDbLabel}
+            <div className="space-y-1">
+              <div className="type-caption font-medium uppercase tracking-wide text-[var(--text-muted)]">
+                {copy.effectiveDbLabel}
+              </div>
+              <div className="type-body font-semibold text-[var(--text-primary)]">
+                {payload.effective.activeDatabaseLabel}
+              </div>
             </div>
-            <div className="text-sm font-semibold text-[#0F172A]">
-              {payload.effective.activeDatabaseLabel}
-            </div>
-          </div>
 
-          <div className="space-y-1">
-            <div className="text-[11px] font-medium uppercase tracking-wide text-[#64748B]">
-              {copy.lastUpdatedLabel}
-            </div>
-            <div
-              className={`inline-flex items-center gap-1.5 text-sm font-semibold ${
-                isHealthy ? 'text-[#0D9488]' : 'text-[#B45309]'
-              }`}
-              data-testid="runtime-connection-health"
-            >
-              {isHealthy ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-              ) : (
-                <AlertCircle className="h-4 w-4 shrink-0" />
+            <div className="space-y-1">
+              <div className="type-caption font-medium uppercase tracking-wide text-[var(--text-muted)]">
+                {copy.lastUpdatedLabel}
+              </div>
+              <div data-testid="runtime-connection-health">
+                <StatusBadge
+                  status={isHealthy ? 'verified' : 'review'}
+                  label={isHealthy ? copy.connectionHealthy : copy.connectionWarning}
+                />
+              </div>
+              {activeStatus?.userMessage && (
+                <p className="type-caption text-[var(--text-muted)]">
+                  {activeStatus.adminMessage || activeStatus.userMessage}
+                </p>
               )}
-              <span>
-                {isHealthy ? copy.connectionHealthy : copy.connectionWarning}
-              </span>
             </div>
-            {activeStatus?.userMessage && (
-              <p className="text-[11px] text-[#64748B]">
-                {activeStatus.adminMessage || activeStatus.userMessage}
-              </p>
-            )}
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       )}
 
       {/* Demo / Live Mode Selector */}
-      <section className="rounded-xl border border-[#E2E8F0] bg-white p-6 space-y-4">
-        <div className="space-y-1">
-          <h2 className="font-display text-base font-bold text-[#0F172A]">
-            {copy.modeSectionTitle}
-          </h2>
-          <p className="text-xs text-[#64748B]">{copy.modeSectionSubtitle}</p>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {/* Demo Mode Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle>{copy.modeSectionTitle}</CardTitle>
+          <CardDescription>{copy.modeSectionSubtitle}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div
             data-testid="mode-card-demo"
-            className={`rounded-xl border p-5 transition-colors space-y-3 ${
+            className={`space-y-3 rounded-[var(--radius-base)] border p-5 transition-colors ${
               mode === 'demo'
-                ? 'border-[#0D9488] bg-[#F0FDFA]/50'
-                : 'border-[#E2E8F0] bg-white'
+                ? 'border-[var(--primary-tint-border)] bg-[var(--primary-tint)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
             }`}
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0D9488]/10 text-[#0D9488]">
-                  <Cpu className="h-5 w-5" />
+                <div className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-base)] border border-[var(--primary-tint-border)] bg-[var(--primary-tint)] text-[var(--primary)]">
+                  <Cpu className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-[#0F172A]">
-                    {copy.demoCardTitle}
-                  </h3>
-                </div>
+                <h3 className="type-section-title text-[var(--text-primary)]">
+                  {copy.demoCardTitle}
+                </h3>
               </div>
               {mode === 'demo' && (
-                <span className="rounded-md bg-[#0D9488] px-2 py-0.5 text-[11px] font-semibold text-white">
-                  {copy.selectedBadge}
-                </span>
+                <StatusBadge status="suggestion" label={copy.selectedBadge} showIcon={false} />
               )}
             </div>
 
-            <p className="text-xs text-[#475569] leading-relaxed">
+            <p className="type-caption leading-relaxed text-[var(--text-secondary)]">
               {copy.demoCardDesc}
             </p>
 
             <div className="pt-1">
               <Button
                 type="button"
-                variant={mode === 'demo' ? 'secondary' : 'outline'}
+                variant={mode === 'demo' ? 'secondary' : 'ghost'}
                 size="sm"
                 onClick={() => void handleSave('demo')}
                 disabled={saving}
@@ -355,41 +339,36 @@ export function SystemConfigurationPage({
             </div>
           </div>
 
-          {/* Live Mode Card */}
           <div
             data-testid="mode-card-live"
-            className={`rounded-xl border p-5 transition-colors space-y-3 ${
+            className={`space-y-3 rounded-[var(--radius-base)] border p-5 transition-colors ${
               mode === 'live'
-                ? 'border-[#0F2942] bg-[#F8FAFC]'
-                : 'border-[#E2E8F0] bg-white'
+                ? 'border-[var(--primary-tint-border)] bg-[var(--primary-tint)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
             }`}
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F2942]/10 text-[#0F2942]">
-                  <Server className="h-5 w-5" />
+                <div className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-primary)]">
+                  <Server className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-[#0F172A]">
-                    {copy.liveCardTitle}
-                  </h3>
-                </div>
+                <h3 className="type-section-title text-[var(--text-primary)]">
+                  {copy.liveCardTitle}
+                </h3>
               </div>
               {mode === 'live' && (
-                <span className="rounded-md bg-[#0F2942] px-2 py-0.5 text-[11px] font-semibold text-white">
-                  {copy.selectedBadge}
-                </span>
+                <StatusBadge status="verified" label={copy.selectedBadge} showIcon={false} />
               )}
             </div>
 
-            <p className="text-xs text-[#475569] leading-relaxed">
+            <p className="type-caption leading-relaxed text-[var(--text-secondary)]">
               {copy.liveCardDesc}
             </p>
 
             <div className="pt-1">
               <Button
                 type="button"
-                variant={mode === 'live' ? 'default' : 'outline'}
+                variant={mode === 'live' ? 'primary' : 'secondary'}
                 size="sm"
                 onClick={() => setMode('live')}
                 disabled={saving}
@@ -399,315 +378,253 @@ export function SystemConfigurationPage({
               </Button>
             </div>
           </div>
-        </div>
-      </section>
+        </CardContent>
+      </Card>
 
-      {/* Main Configuration Grid: Demo Details vs Live Form */}
+      {/* Main Configuration Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Mode-specific configuration */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="space-y-6 lg:col-span-7">
           {mode === 'demo' ? (
-            <section
-              data-testid="demo-mode-panel"
-              className="rounded-xl border border-[#E2E8F0] bg-white p-6 space-y-4"
-            >
-              <div className="space-y-1">
-                <h2 className="font-display text-base font-bold text-[#0F172A]">
-                  {copy.demoPanelTitle}
-                </h2>
-                <p className="text-xs text-[#64748B]">{copy.demoPanelSubtitle}</p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-1">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[#0F2942]">
-                    <Bot className="h-4 w-4 text-[#0D9488]" />
-                    <span>{copy.demoAiEngineLabel}</span>
+            <Card data-testid="demo-mode-panel">
+              <CardHeader>
+                <CardTitle>{copy.demoPanelTitle}</CardTitle>
+                <CardDescription>{copy.demoPanelSubtitle}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4">
+                    <div className="flex items-center gap-2 type-caption font-semibold text-[var(--text-secondary)]">
+                      <Bot className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                      <span>{copy.demoAiEngineLabel}</span>
+                    </div>
+                    <div className="type-body font-semibold text-[var(--text-primary)]">
+                      {copy.demoAiEngineValue}
+                    </div>
                   </div>
-                  <div className="text-sm font-bold text-[#0F172A]">
-                    {copy.demoAiEngineValue}
+
+                  <div className="space-y-1 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4">
+                    <div className="flex items-center gap-2 type-caption font-semibold text-[var(--text-secondary)]">
+                      <Database className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+                      <span>{copy.demoDatabaseLabel}</span>
+                    </div>
+                    <div className="type-body font-semibold text-[var(--text-primary)]">
+                      {copy.demoDatabaseValue}
+                    </div>
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-1">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[#0F2942]">
-                    <Database className="h-4 w-4 text-[#0D9488]" />
-                    <span>{copy.demoDatabaseLabel}</span>
-                  </div>
-                  <div className="text-sm font-bold text-[#0F172A]">
-                    {copy.demoDatabaseValue}
-                  </div>
+                <div className="rounded-[var(--radius-base)] border border-[var(--primary-tint-border)] bg-[var(--primary-tint)] p-3.5 type-caption leading-relaxed text-[var(--text-primary)]">
+                  {copy.demoCapabilitiesNote}
                 </div>
-              </div>
-
-              <div className="rounded-lg border border-[#E2E8F0] bg-[#F0FDFA] p-3.5 text-xs text-[#0F2942] leading-relaxed">
-                {copy.demoCapabilitiesNote}
-              </div>
-            </section>
+              </CardContent>
+            </Card>
           ) : (
-            <section
-              data-testid="live-mode-panel"
-              className="rounded-xl border border-[#E2E8F0] bg-white p-6 space-y-5"
-            >
-              <div className="space-y-1">
-                <h2 className="font-display text-base font-bold text-[#0F172A]">
-                  {copy.livePanelTitle}
-                </h2>
-                <p className="text-xs text-[#64748B]">{copy.livePanelSubtitle}</p>
-              </div>
-
-              {/* Live AI Provider Selector */}
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-[#0F172A]">
-                  {copy.liveProviderLabel}
-                </label>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                  {(
-                    [
-                      {
-                        id: 'hermes',
-                        title: copy.providerHermesTitle,
-                        desc: copy.providerHermesDesc,
-                      },
-                      {
-                        id: 'custom_llm',
-                        title: copy.providerCustomLlmTitle,
-                        desc: copy.providerCustomLlmDesc,
-                      },
-                      {
-                        id: 'gemini',
-                        title: copy.providerGeminiTitle,
-                        desc: copy.providerGeminiDesc,
-                      },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      data-testid={`live-provider-${opt.id}`}
-                      onClick={() => setLiveProvider(opt.id)}
-                      className={`flex flex-col items-start gap-1 rounded-lg border p-3 text-start transition-colors ${
-                        liveProvider === opt.id
-                          ? 'border-[#0F2942] bg-[#F8FAFC]'
-                          : 'border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]'
-                      }`}
-                    >
-                      <span className="text-xs font-bold text-[#0F172A]">
-                        {opt.title}
-                      </span>
-                      <span className="text-[11px] text-[#64748B] leading-snug">
-                        {opt.desc}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Provider-Specific Non-Secret Inputs */}
-              {liveProvider === 'hermes' && (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="sm:col-span-2 space-y-1.5">
-                    <label
-                      htmlFor="hermes-base-url"
-                      className="block text-xs font-semibold text-[#0F172A]"
-                    >
-                      {copy.hermesBaseUrlLabel}
-                    </label>
-                    <Input
-                      id="hermes-base-url"
-                      type="url"
-                      value={hermesBaseUrl}
-                      onChange={(e) => setHermesBaseUrl(e.target.value)}
-                      placeholder={copy.hermesBaseUrlPlaceholder}
-                    />
+            <Card data-testid="live-mode-panel">
+              <CardHeader>
+                <CardTitle>{copy.livePanelTitle}</CardTitle>
+                <CardDescription>{copy.livePanelSubtitle}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="space-y-2">
+                  <label className="block type-caption font-semibold text-[var(--text-secondary)]">
+                    {copy.liveProviderLabel}
+                  </label>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    {(
+                      [
+                        {
+                          id: 'hermes',
+                          title: copy.providerHermesTitle,
+                          desc: copy.providerHermesDesc,
+                        },
+                        {
+                          id: 'custom_llm',
+                          title: copy.providerCustomLlmTitle,
+                          desc: copy.providerCustomLlmDesc,
+                        },
+                        {
+                          id: 'gemini',
+                          title: copy.providerGeminiTitle,
+                          desc: copy.providerGeminiDesc,
+                        },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`live-provider-${opt.id}`}
+                        onClick={() => setLiveProvider(opt.id)}
+                        className={`flex flex-col items-start gap-1 rounded-[var(--radius-base)] border p-3 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
+                          liveProvider === opt.id
+                            ? 'border-[var(--primary-tint-border)] bg-[var(--primary-tint)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-muted)]'
+                        }`}
+                      >
+                        <span className="type-caption font-semibold text-[var(--text-primary)]">
+                          {opt.title}
+                        </span>
+                        <span className="type-caption leading-snug text-[var(--text-muted)]">
+                          {opt.desc}
+                        </span>
+                      </button>
+                    ))}
                   </div>
+                </div>
 
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="hermes-runtime-mode"
-                      className="block text-xs font-semibold text-[#0F172A]"
-                    >
-                      {copy.hermesRuntimeModeLabel}
-                    </label>
+                {liveProvider === 'hermes' && (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="sm:col-span-2">
+                      <FormField id="hermes-base-url" label={copy.hermesBaseUrlLabel}>
+                        <Input
+                          type="url"
+                          value={hermesBaseUrl}
+                          onChange={(e) => setHermesBaseUrl(e.target.value)}
+                          placeholder={copy.hermesBaseUrlPlaceholder}
+                        />
+                      </FormField>
+                    </div>
+
+                    <FormField id="hermes-runtime-mode" label={copy.hermesRuntimeModeLabel}>
+                      <Select
+                        value={hermesRuntimeMode}
+                        onChange={(e) =>
+                          setHermesRuntimeMode(
+                            e.target.value === 'stub' ? 'stub' : 'live'
+                          )
+                        }
+                      >
+                        <option value="live">{copy.hermesRuntimeLive}</option>
+                        <option value="stub">{copy.hermesRuntimeStub}</option>
+                      </Select>
+                    </FormField>
+                  </div>
+                )}
+
+                {liveProvider === 'custom_llm' && (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="sm:col-span-2">
+                      <FormField id="custom-llm-base-url" label={copy.customLlmBaseUrlLabel}>
+                        <Input
+                          type="url"
+                          value={customLlmBaseUrl}
+                          onChange={(e) => setCustomLlmBaseUrl(e.target.value)}
+                          placeholder={copy.customLlmBaseUrlPlaceholder}
+                        />
+                      </FormField>
+                    </div>
+
+                    <FormField id="custom-llm-model" label={copy.customLlmModelLabel}>
+                      <Input
+                        type="text"
+                        value={customLlmModel}
+                        onChange={(e) => setCustomLlmModel(e.target.value)}
+                        placeholder={copy.customLlmModelPlaceholder}
+                      />
+                    </FormField>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-4 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-2">
+                  <FormField id="runtime-timeout-ms" label={copy.requestTimeoutLabel}>
+                    <Input
+                      type="number"
+                      min={2000}
+                      max={120000}
+                      step={1000}
+                      value={requestTimeoutMs}
+                      onChange={(e) => setRequestTimeoutMs(e.target.value)}
+                      className="tabular-nums"
+                    />
+                  </FormField>
+
+                  <FormField id="live-database-target" label={copy.databaseTargetLabel}>
                     <Select
-                      id="hermes-runtime-mode"
-                      value={hermesRuntimeMode}
+                      value={databaseTarget}
                       onChange={(e) =>
-                        setHermesRuntimeMode(
-                          e.target.value === 'stub' ? 'stub' : 'live'
+                        setDatabaseTarget(
+                          e.target.value === 'postgres_external'
+                            ? 'postgres_external'
+                            : 'local_json'
                         )
                       }
                     >
-                      <option value="live">{copy.hermesRuntimeLive}</option>
-                      <option value="stub">{copy.hermesRuntimeStub}</option>
+                      <option value="local_json">{copy.dbLocalJson}</option>
+                      <option value="postgres_external">
+                        {copy.dbPostgresExternal}
+                      </option>
                     </Select>
-                  </div>
+                  </FormField>
                 </div>
-              )}
-
-              {liveProvider === 'custom_llm' && (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="sm:col-span-2 space-y-1.5">
-                    <label
-                      htmlFor="custom-llm-base-url"
-                      className="block text-xs font-semibold text-[#0F172A]"
-                    >
-                      {copy.customLlmBaseUrlLabel}
-                    </label>
-                    <Input
-                      id="custom-llm-base-url"
-                      type="url"
-                      value={customLlmBaseUrl}
-                      onChange={(e) => setCustomLlmBaseUrl(e.target.value)}
-                      placeholder={copy.customLlmBaseUrlPlaceholder}
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="custom-llm-model"
-                      className="block text-xs font-semibold text-[#0F172A]"
-                    >
-                      {copy.customLlmModelLabel}
-                    </label>
-                    <Input
-                      id="custom-llm-model"
-                      type="text"
-                      value={customLlmModel}
-                      onChange={(e) => setCustomLlmModel(e.target.value)}
-                      placeholder={copy.customLlmModelPlaceholder}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Common Live Timeout & Database Target */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 pt-1 border-t border-[#E2E8F0]">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="runtime-timeout-ms"
-                    className="block text-xs font-semibold text-[#0F172A]"
-                  >
-                    {copy.requestTimeoutLabel}
-                  </label>
-                  <Input
-                    id="runtime-timeout-ms"
-                    type="number"
-                    min={2000}
-                    max={120000}
-                    step={1000}
-                    value={requestTimeoutMs}
-                    onChange={(e) => setRequestTimeoutMs(e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="live-database-target"
-                    className="block text-xs font-semibold text-[#0F172A]"
-                  >
-                    {copy.databaseTargetLabel}
-                  </label>
-                  <Select
-                    id="live-database-target"
-                    value={databaseTarget}
-                    onChange={(e) =>
-                      setDatabaseTarget(
-                        e.target.value === 'postgres_external'
-                          ? 'postgres_external'
-                          : 'local_json'
-                      )
-                    }
-                  >
-                    <option value="local_json">{copy.dbLocalJson}</option>
-                    <option value="postgres_external">
-                      {copy.dbPostgresExternal}
-                    </option>
-                  </Select>
-                </div>
-              </div>
-            </section>
+              </CardContent>
+            </Card>
           )}
         </div>
 
-        {/* Right: Read-only Server Environment Readiness (NEVER accepts or shows keys) */}
         <div className="lg:col-span-5">
-          <section
-            data-testid="server-secrets-readiness-panel"
-            className="rounded-xl border border-[#E2E8F0] bg-white p-6 space-y-4"
-          >
-            <div className="flex items-start gap-2.5">
-              <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-[#0F2942]" />
-              <div className="space-y-1">
-                <h2 className="font-display text-base font-bold text-[#0F172A]">
-                  {copy.secretsPanelTitle}
-                </h2>
-                <p className="text-xs text-[#64748B] leading-relaxed">
-                  {copy.secretsPanelNote}
-                </p>
+          <Card data-testid="server-secrets-readiness-panel">
+            <CardHeader>
+              <div className="flex items-start gap-2.5">
+                <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]" aria-hidden="true" />
+                <div className="space-y-1">
+                  <CardTitle>{copy.secretsPanelTitle}</CardTitle>
+                  <CardDescription>{copy.secretsPanelNote}</CardDescription>
+                </div>
               </div>
-            </div>
-
-            {payload && (
-              <div className="divide-y divide-[#E2E8F0] border-t border-[#E2E8F0]">
-                {[
-                  {
-                    label: copy.secretGeminiLabel,
-                    present: payload.secretsReadiness.hasGeminiApiKey,
-                  },
-                  {
-                    label: copy.secretHermesUrlLabel,
-                    present: payload.secretsReadiness.hasHermesEnvUrl,
-                  },
-                  {
-                    label: copy.secretHermesKeyLabel,
-                    present: payload.secretsReadiness.hasHermesApiKey,
-                  },
-                  {
-                    label: copy.secretCustomLlmUrlLabel,
-                    present: payload.secretsReadiness.hasCustomLlmEnvUrl,
-                  },
-                  {
-                    label: copy.secretCustomLlmKeyLabel,
-                    present: payload.secretsReadiness.hasCustomLlmApiKey,
-                  },
-                  {
-                    label: copy.secretDatabaseUrlLabel,
-                    present: payload.secretsReadiness.hasDatabaseUrl,
-                  },
-                ].map((item) => (
-                  <div
-                    key={item.label}
-                    className="flex items-center justify-between gap-2 py-2.5 text-xs"
-                  >
-                    <span className="font-medium text-[#334155]">
-                      {item.label}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 font-semibold whitespace-nowrap ${
-                        item.present ? 'text-[#0D9488]' : 'text-[#64748B]'
-                      }`}
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {payload && (
+                <div className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
+                  {[
+                    {
+                      label: copy.secretGeminiLabel,
+                      present: payload.secretsReadiness.hasGeminiApiKey,
+                    },
+                    {
+                      label: copy.secretHermesUrlLabel,
+                      present: payload.secretsReadiness.hasHermesEnvUrl,
+                    },
+                    {
+                      label: copy.secretHermesKeyLabel,
+                      present: payload.secretsReadiness.hasHermesApiKey,
+                    },
+                    {
+                      label: copy.secretCustomLlmUrlLabel,
+                      present: payload.secretsReadiness.hasCustomLlmEnvUrl,
+                    },
+                    {
+                      label: copy.secretCustomLlmKeyLabel,
+                      present: payload.secretsReadiness.hasCustomLlmApiKey,
+                    },
+                    {
+                      label: copy.secretDatabaseUrlLabel,
+                      present: payload.secretsReadiness.hasDatabaseUrl,
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="flex items-center justify-between gap-2 py-2.5 type-caption"
                     >
-                      {item.present ? (
-                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                      ) : null}
-                      <span>
-                        {item.present ? copy.secretConfigured : copy.secretMissing}
+                      <span className="font-medium text-[var(--text-secondary)]">
+                        {item.label}
                       </span>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
+                      <StatusBadge
+                        status={item.present ? 'verified' : 'unknown'}
+                        label={item.present ? copy.secretConfigured : copy.secretMissing}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
 
-            <div className="pt-1 text-[11px] text-[#64748B]">
-              {payload?.settings.updatedAt
-                ? `${copy.lastUpdatedLabel}: ${new Date(
-                    payload.settings.updatedAt
-                  ).toLocaleString()}`
-                : copy.neverSavedLabel}
-            </div>
-          </section>
+              <div className="pt-1 type-caption text-[var(--text-muted)] tabular-nums">
+                {payload?.settings.updatedAt
+                  ? `${copy.lastUpdatedLabel}: ${new Date(
+                      payload.settings.updatedAt
+                    ).toLocaleString()}`
+                  : copy.neverSavedLabel}
+              </div>
+            </CardContent>
+          </Card>
         </div>
       </div>
     </div>

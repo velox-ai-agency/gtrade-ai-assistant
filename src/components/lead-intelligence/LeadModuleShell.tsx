@@ -1,10 +1,7 @@
 import {
-  AlertTriangle,
   Award,
-  CheckCircle2,
   Database,
   FileCheck2,
-  HelpCircle,
   Info,
   LayoutDashboard,
   Mail,
@@ -26,6 +23,7 @@ import {
   VerificationStatus,
 } from '../../types/leadIntelligence';
 import { LeadModuleSubId, ModuleId } from '../../types/navigation';
+import { SemanticStatus, StatusBadge } from '../ui/status-badge';
 
 export const LEAD_SUBMENU_TABS: Array<{
   id: LeadModuleSubId;
@@ -52,32 +50,15 @@ export function RiskIndicator({
   const t = getTranslations(locale);
   const label = t.leadIntel.riskLevels[level];
 
-  const styleMap: Record<RiskLevel, string> = {
-    low: 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]',
-    medium: 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]',
-    high: 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]',
-    critical: 'border-[#EF4444] bg-[#FEF2F2] text-[#991B1B] font-bold',
-    unknown: 'border-[#CBD5E1] bg-[#F8FAFC] text-[#475569]',
+  const statusMap: Record<RiskLevel, SemanticStatus> = {
+    low: 'verified',
+    medium: 'review',
+    high: 'critical',
+    critical: 'critical',
+    unknown: 'unknown',
   };
 
-  const Icon =
-    level === 'low'
-      ? CheckCircle2
-      : level === 'unknown'
-        ? HelpCircle
-        : AlertTriangle;
-
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap',
-        styleMap[level]
-      )}
-    >
-      <Icon className="h-3 w-3 shrink-0" />
-      <span>{label}</span>
-    </span>
-  );
+  return <StatusBadge status={statusMap[level]} label={label} />;
 }
 
 export function VerificationIndicator({
@@ -89,32 +70,15 @@ export function VerificationIndicator({
 }) {
   const t = getTranslations(locale);
   const label = t.leadIntel.verificationStatuses[status];
-  const colorMap: Record<VerificationStatus, string> = {
-    verified: 'text-[#059669]',
-    unverified: 'text-[#64748B]',
-    discrepancy: 'text-[#D97706]',
-    red_flag: 'text-[#DC2626] font-semibold',
-    not_applicable: 'text-[#94A3B8]',
-  };
-  const dotMap: Record<VerificationStatus, string> = {
-    verified: 'bg-[#059669]',
-    unverified: 'bg-[#94A3B8]',
-    discrepancy: 'bg-[#D97706]',
-    red_flag: 'bg-[#DC2626]',
-    not_applicable: 'bg-[#CBD5E1]',
+  const statusMap: Record<VerificationStatus, SemanticStatus> = {
+    verified: 'verified',
+    unverified: 'review',
+    discrepancy: 'review',
+    red_flag: 'critical',
+    not_applicable: 'unknown',
   };
 
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1.5 text-[11px] font-medium whitespace-nowrap',
-        colorMap[status]
-      )}
-    >
-      <span className={cn('h-1.5 w-1.5 rounded-full', dotMap[status])} />
-      <span>{label}</span>
-    </span>
-  );
+  return <StatusBadge status={statusMap[status]} label={label} showIcon={false} />;
 }
 
 export function ProvenanceTag({
@@ -126,17 +90,13 @@ export function ProvenanceTag({
 }) {
   const t = getTranslations(locale);
   const label = t.leadIntel.provenance[provenance];
-  const styles: Record<DataProvenance, string> = {
-    verified_fact: 'text-[#065F46]',
-    third_party_estimate: 'text-[#0369A1]',
-    unverified_claim: 'text-[#B45309]',
-    ai_inference: 'text-[#4338CA]',
+  const statusMap: Record<DataProvenance, SemanticStatus> = {
+    verified_fact: 'verified',
+    third_party_estimate: 'unknown',
+    unverified_claim: 'review',
+    ai_inference: 'review',
   };
-  return (
-    <span className={cn('text-[11px] font-medium', styles[provenance])}>
-      [{label}]
-    </span>
-  );
+  return <StatusBadge status={statusMap[provenance]} label={label} showIcon={false} />;
 }
 
 export function formatCaseStatusLabel(
@@ -182,28 +142,29 @@ export function LeadModuleShell({
   const t = getTranslations(locale);
 
   return (
-    <div className="space-y-5">
-      {/* Module Header */}
+    <div className="space-y-4">
+      {/* Compact Header */}
       <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-[11px] font-semibold text-[#0D9488]">
-            <span>{t.modules.lead_generation.title}</span>
-            <span>·</span>
-            <span className="text-[#64748B]">
-              {locale === 'ar' ? 'بيانات عرض تجريبية' : 'Demonstration Dataset'}
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2 type-caption text-[var(--text-muted)]">
+            <span className="font-medium text-[var(--primary)]">{t.modules.lead_generation.title}</span>
+            <span aria-hidden="true">·</span>
+            <span title={t.leadIntel.demoDataBanner} className="inline-flex items-center gap-1">
+              <Info className="h-3 w-3 text-[var(--text-muted)]" />
+              <span>{locale === 'ar' ? 'بيئة تجريبية + تحقق فعلي' : 'Sample Records + Live Verification'}</span>
             </span>
           </div>
-          <h1 className="mt-0.5 font-display text-xl font-bold tracking-tight text-[#0F172A]">
+          <h1 className="type-page-title text-[var(--text-primary)] truncate">
             {title}
           </h1>
-          <p className="mt-1 text-xs text-[#64748B] max-w-3xl">{subtitle}</p>
+          <p className="type-body text-[var(--text-muted)] truncate">{subtitle}</p>
         </div>
 
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
       </div>
 
-      {/* Submenu Strip (All 9 Core Pages Quick Switch) */}
-      <div className="no-print overflow-x-auto border-b border-[#E2E8F0]">
+      {/* Submenu Navigation */}
+      <div className="no-print overflow-x-auto border-b border-[var(--border-subtle)]">
         <div className="flex min-w-max items-center gap-1">
           {LEAD_SUBMENU_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -217,16 +178,16 @@ export function LeadModuleShell({
                 type="button"
                 onClick={() => onNavigate(tab.id)}
                 className={cn(
-                  'inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors',
+                  'inline-flex items-center gap-1.5 border-b-2 px-3 py-2 type-caption font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]',
                   active
-                    ? 'border-[#0F2942] font-semibold text-[#0F172A]'
-                    : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+                    ? 'border-[var(--primary)] font-semibold text-[var(--text-primary)]'
+                    : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 )}
               >
                 <Icon
                   className={cn(
                     'h-3.5 w-3.5',
-                    active ? 'text-[#0D9488]' : 'text-[#94A3B8]'
+                    active ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'
                   )}
                 />
                 <span>{label}</span>
@@ -234,12 +195,6 @@ export function LeadModuleShell({
             );
           })}
         </div>
-      </div>
-
-      {/* Honest Integration & Demo Disclaimer */}
-      <div className="no-print flex items-start gap-2.5 rounded-md border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2.5 text-[11px] text-[#475569]">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9488]" />
-        <span>{t.leadIntel.demoDataBanner}</span>
       </div>
 
       {children}

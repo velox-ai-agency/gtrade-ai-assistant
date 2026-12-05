@@ -1,3 +1,4 @@
+import { companyFetch } from './companyContext';
 import { DataClassificationMode } from '../types/hermes';
 import { ModuleId } from '../types/navigation';
 import {
@@ -24,7 +25,7 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
 }
 
 export async function fetchPhase08Snapshot(): Promise<Phase08Snapshot> {
-  const res = await fetch('/api/phase08/snapshot');
+  const res = await companyFetch('/api/phase08/snapshot');
   return parseJsonOrThrow<Phase08Snapshot>(res);
 }
 
@@ -38,7 +39,7 @@ export async function inviteErpUserRequest(payload: {
   aiExecutionCeiling: AiExecutionCeiling;
   mfaEnabled: boolean;
 }): Promise<{ user: ErpUserAccount; snapshot: Phase08Snapshot }> {
-  const res = await fetch('/api/phase08/users', {
+  const res = await companyFetch('/api/phase08/users', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -56,7 +57,7 @@ export async function updateErpUserRequest(
     mfaEnabled?: boolean;
   }
 ): Promise<{ user: ErpUserAccount; snapshot: Phase08Snapshot }> {
-  const res = await fetch(`/api/phase08/users/${encodeURIComponent(userId)}`, {
+  const res = await companyFetch(`/api/phase08/users/${encodeURIComponent(userId)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -71,7 +72,7 @@ export async function updateRoleDefinitionRequest(
     approvalLimitUsd?: number | null;
   }
 ): Promise<{ role: RbacRoleDefinition; snapshot: Phase08Snapshot }> {
-  const res = await fetch(`/api/phase08/roles/${encodeURIComponent(roleId)}`, {
+  const res = await companyFetch(`/api/phase08/roles/${encodeURIComponent(roleId)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -80,7 +81,7 @@ export async function updateRoleDefinitionRequest(
 }
 
 export async function verifyAuditChainRequest(): Promise<AuditChainVerificationResult> {
-  const res = await fetch('/api/phase08/audit/verify', {
+  const res = await companyFetch('/api/phase08/audit/verify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
   });
@@ -92,7 +93,7 @@ export async function attestAuditSnapshotRequest(payload: {
   summary: string;
   moduleId?: ModuleId;
 }): Promise<Phase08Snapshot> {
-  const res = await fetch('/api/phase08/audit/attest', {
+  const res = await companyFetch('/api/phase08/audit/attest', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -104,7 +105,7 @@ export async function generatePhase08AdvisoryRequest(
   moduleId: 'users_permissions' | 'audit_logs',
   dataScope: DataClassificationMode
 ): Promise<Phase08AiAdvisory> {
-  const res = await fetch('/api/phase08/advisory', {
+  const res = await companyFetch('/api/phase08/advisory', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ moduleId, dataScope }),

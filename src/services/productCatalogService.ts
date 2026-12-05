@@ -68,27 +68,64 @@ export interface ProductCatalogState {
   settings: ProductSettingsState;
 }
 
-export function createInitialProductCatalogState(): ProductCatalogState {
+export function createInitialProductCatalogState(
+  companyId = 'cmp-delta-horizon'
+): ProductCatalogState {
+  const scopedProducts = INITIAL_PRODUCTS.filter(
+    (p) => p.erpCompanyId === companyId
+  );
+  const scopedProductIds = new Set(scopedProducts.map((p) => p.id));
+  const scopedVarieties = INITIAL_VARIETIES.filter(
+    (v) => v.erpCompanyId === companyId
+  );
+  const scopedSpecs = INITIAL_SPECIFICATIONS.filter(
+    (s) => s.erpCompanyId === companyId
+  );
+  const scopedSpecIds = new Set(scopedSpecs.map((s) => s.id));
+  const scopedPackagingConfigs = INITIAL_PACKAGING_CONFIGS.filter(
+    (pk) => pk.erpCompanyId === companyId
+  );
+  const scopedCertRecords = INITIAL_CERT_RECORDS.filter(
+    (c) => c.erpCompanyId === companyId
+  );
+  const scopedMarketRequirements = INITIAL_MARKET_REQUIREMENTS.filter(
+    (mr) => mr.erpCompanyId === companyId
+  );
+  const scopedSeasons = INITIAL_SEASONS.filter(
+    (s) => scopedProductIds.has(s.productId)
+  );
+  const scopedDocs = INITIAL_PRODUCT_DOCS.filter(
+    (d) => !d.productId || scopedProductIds.has(d.productId)
+  );
+  const scopedImages = INITIAL_PRODUCT_IMAGES.filter(
+    (img) => scopedProductIds.has(img.productId)
+  );
+  const scopedHistory = INITIAL_PRODUCT_HISTORY.filter(
+    (h) => !h.productId || scopedProductIds.has(h.productId)
+  );
+
   return {
     categories: INITIAL_PRODUCT_CATEGORIES,
-    products: INITIAL_PRODUCTS,
-    varieties: INITIAL_VARIETIES,
+    products: scopedProducts,
+    varieties: scopedVarieties,
     gradingSchemes: INITIAL_GRADING_SCHEMES,
     grades: INITIAL_GRADES,
     measurementUnits: INITIAL_MEASUREMENT_UNITS,
     sizes: INITIAL_SIZES,
     packagingTypes: INITIAL_PACKAGING_TYPES,
-    packagingConfigs: INITIAL_PACKAGING_CONFIGS,
-    specifications: INITIAL_SPECIFICATIONS,
-    specificationVersions: INITIAL_SPEC_VERSIONS,
+    packagingConfigs: scopedPackagingConfigs,
+    specifications: scopedSpecs,
+    specificationVersions: INITIAL_SPEC_VERSIONS.filter((sv) =>
+      scopedSpecIds.has(sv.specificationId)
+    ),
     qualityStandards: INITIAL_QUALITY_STANDARDS,
     certificationTypes: INITIAL_CERT_TYPES,
-    certificationRecords: INITIAL_CERT_RECORDS,
-    marketRequirements: INITIAL_MARKET_REQUIREMENTS,
-    seasons: INITIAL_SEASONS,
-    documents: INITIAL_PRODUCT_DOCS,
-    images: INITIAL_PRODUCT_IMAGES,
-    history: INITIAL_PRODUCT_HISTORY,
+    certificationRecords: scopedCertRecords,
+    marketRequirements: scopedMarketRequirements,
+    seasons: scopedSeasons,
+    documents: scopedDocs,
+    images: scopedImages,
+    history: scopedHistory,
     settings: INITIAL_PRODUCT_SETTINGS,
   };
 }

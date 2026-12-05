@@ -192,19 +192,19 @@ export function DueDiligenceReportsPage({
             })}
           </Select>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
             onClick={() => onGenerateNewVersion(ddCase.id)}
           >
-            <FilePlus2 className="h-3.5 w-3.5" />
+            <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{locale === 'ar' ? 'إصدار نسخة تقرير جديدة' : 'Snapshot New Version'}</span>
           </Button>
           <Button
-            variant="secondary"
+            variant="primary"
             size="sm"
             onClick={() => window.print()}
           >
-            <Printer className="h-3.5 w-3.5" />
+            <Printer className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{locale === 'ar' ? 'طباعة / حفظ PDF' : 'Print / Save PDF'}</span>
           </Button>
         </>
@@ -218,24 +218,24 @@ export function DueDiligenceReportsPage({
               {locale === 'ar' ? 'سجل إصدارات التقرير' : 'Report Version History'}
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 space-y-2 text-xs">
+          <CardContent className="space-y-2 p-4 type-caption">
             {ddCase.reportVersions.length === 0 ? (
-              <div className="text-[#64748B]">
+              <div className="text-[var(--text-muted)]">
                 No frozen snapshots yet — click “Snapshot New Version” to archive v1.
               </div>
             ) : (
               ddCase.reportVersions.map((ver) => (
                 <div
                   key={ver.id}
-                  className="flex items-center justify-between rounded border border-[#E2E8F0] px-3 py-2"
+                  className="flex items-center justify-between rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2"
                 >
                   <div>
-                    <span className="font-mono font-semibold text-[#0F2942]">
+                    <span className="font-mono font-semibold text-[var(--primary)] tabular-nums">
                       v{ver.versionNumber}
                     </span>{' '}
                     · {ver.generatedBy}
                   </div>
-                  <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
+                  <span className="font-mono text-[var(--text-muted)] tabular-nums">
                     {formatDateLabel(ver.generatedAt, locale)}
                   </span>
                 </div>
@@ -250,23 +250,26 @@ export function DueDiligenceReportsPage({
               {locale === 'ar' ? 'سجل المراجعة والاعتماد' : 'Reviewer Comments & Approval History'}
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 space-y-2 text-xs">
+          <CardContent className="space-y-2 p-4 type-caption">
             {ddCase.reviewerDecisions.length === 0 ? (
-              <div className="text-[#64748B]">
+              <div className="text-[var(--text-muted)]">
                 No human reviewer sign-off recorded on {ddCase.caseNumber} yet.
               </div>
             ) : (
               ddCase.reviewerDecisions.map((rd) => (
-                <div key={rd.id} className="rounded border border-[#E2E8F0] px-3 py-2">
-                  <div className="flex items-center justify-between font-semibold text-[#0F172A]">
+                <div
+                  key={rd.id}
+                  className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2"
+                >
+                  <div className="flex items-center justify-between font-semibold text-[var(--text-primary)]">
                     <span>
                       {rd.reviewerName} ({rd.reviewerRole}) · {rd.decision.toUpperCase()}
                     </span>
-                    <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
+                    <span className="font-mono text-[var(--text-muted)] tabular-nums">
                       {formatDateLabel(rd.decidedAt, locale)}
                     </span>
                   </div>
-                  <div className="mt-0.5 text-[#475569]">{rd.comments}</div>
+                  <div className="mt-0.5 text-[var(--text-secondary)]">{rd.comments}</div>
                 </div>
               ))
             )}
@@ -276,14 +279,14 @@ export function DueDiligenceReportsPage({
 
       {/* Printable 14-Section Structured Report */}
       <Card className="print-sheet">
-        <CardHeader className="border-b border-[#E2E8F0]">
+        <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="font-mono text-xs font-semibold text-[#0D9488]">
+              <div className="font-mono type-caption font-semibold text-[var(--primary)]">
                 SMART AI TRADER · BUYER DUE DILIGENCE REPORT ({ddCase.caseNumber})
               </div>
-              <CardTitle className="mt-1 text-lg">{company.legalName}</CardTitle>
-              <div className="mt-1 text-xs text-[#64748B]">
+              <CardTitle className="mt-1 type-page-title">{company.legalName}</CardTitle>
+              <div className="mt-1 type-caption text-[var(--text-muted)]">
                 Demonstration Dossier · Status: {t.leadIntel.caseStatuses[ddCase.status]} · Analyst:{' '}
                 {ddCase.assignedAnalyst}
               </div>
@@ -291,31 +294,32 @@ export function DueDiligenceReportsPage({
             <RiskIndicator level={ddCase.riskAssessment.overallRiskLevel} locale={locale} />
           </div>
         </CardHeader>
-        <CardContent className="divide-y divide-[#E2E8F0] p-0">
+        <CardContent className="divide-y divide-[var(--border-subtle)] p-0">
           {reportSections.map((sec) => (
-            <div key={sec.num} className="px-5 py-4 space-y-1.5">
+            <div key={sec.num} className="space-y-1.5 px-6 py-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="font-display text-xs font-bold text-[#0F2942]">
+                <h4 className="type-section-title text-[var(--text-primary)] tabular-nums">
                   {sec.num}. {sec.title}
                 </h4>
-                <span className="text-[11px] font-medium text-[#0D9488]">
+                <span className="type-caption font-medium text-[var(--primary)]">
                   {sec.provenanceNote}
                 </span>
               </div>
-              <p className="text-xs text-[#334155] leading-relaxed">{sec.body}</p>
+              <p className="type-body leading-relaxed text-[var(--text-secondary)]">{sec.body}</p>
             </div>
           ))}
 
           {ddCase.evidence.length > 0 && (
-            <div className="px-5 py-4 space-y-2">
-              <div className="text-xs font-bold text-[#0F2942]">
+            <div className="space-y-2 px-6 py-4">
+              <div className="type-caption font-semibold text-[var(--text-primary)]">
                 Appendix · Provenance Tags Applied Across Evidence
               </div>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 {ddCase.evidence.map((ev) => (
-                  <div key={ev.id} className="text-xs text-[#334155]">
-                    <ProvenanceTag provenance={ev.provenance} locale={locale} />{' '}
-                    <span className="font-semibold">{ev.findingTitle}</span> — {ev.sourceName}
+                  <div key={ev.id} className="flex flex-wrap items-center gap-2 type-caption text-[var(--text-secondary)]">
+                    <ProvenanceTag provenance={ev.provenance} locale={locale} />
+                    <span className="font-semibold text-[var(--text-primary)]">{ev.findingTitle}</span>
+                    <span>— {ev.sourceName}</span>
                   </div>
                 ))}
               </div>

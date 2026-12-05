@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import { readScopedStoreFile, writeScopedStoreFile } from './companyScope';
 import {
   BuyerInquiryRecord,
   CostComponentKey,
@@ -12,8 +11,7 @@ import { DataClassificationMode } from '../src/types/hermes';
 import { callHermesBackend } from './hermesClient';
 import { buildScopedContextPacket } from './contextPacketBuilder';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const SELLABLE_ITEMS_PATH = path.join(DATA_DIR, 'sellable-items.json');
+const STORE_FILE = 'sellable-items.json';
 
 export function createDefaultPricingInputs(
   incoterm?: string,
@@ -129,7 +127,7 @@ function normalizeSellableItem(raw: Partial<SellableItemRecord>): SellableItemRe
 
 export async function readSellableItemsStore(): Promise<SellableItemRecord[]> {
   try {
-    const raw = await fs.readFile(SELLABLE_ITEMS_PATH, 'utf8');
+    const raw = await readScopedStoreFile(STORE_FILE);
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
     return parsed.map((row) =>
@@ -145,10 +143,7 @@ export async function readSellableItemsStore(): Promise<SellableItemRecord[]> {
 }
 
 async function writeSellableItemsStore(items: SellableItemRecord[]): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${SELLABLE_ITEMS_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(items, null, 2), 'utf8');
-  await fs.rename(tempPath, SELLABLE_ITEMS_PATH);
+  await writeScopedStoreFile(STORE_FILE, JSON.stringify(items, null, 2));
 }
 
 export interface CreateSellableItemInput {

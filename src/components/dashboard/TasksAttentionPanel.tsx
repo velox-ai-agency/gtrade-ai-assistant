@@ -1,7 +1,8 @@
-import { AlertTriangle, ArrowUpRight, CheckCircle2, Clock } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { getTranslations } from '../../i18n';
 import { AttentionTaskItem, Locale } from '../../types/domain';
 import { ModuleId } from '../../types/navigation';
+import { Button } from '../ui/button';
 import {
   Card,
   CardContent,
@@ -10,6 +11,7 @@ import {
   CardTitle,
 } from '../ui/card';
 import { EmptyState } from '../ui/states';
+import { StatusBadge } from '../ui/status-badge';
 
 interface TasksAttentionPanelProps {
   locale: Locale;
@@ -25,7 +27,7 @@ export function TasksAttentionPanel({
   const t = getTranslations(locale);
 
   return (
-    <Card className="h-full">
+    <Card className="h-full overflow-hidden">
       <CardHeader>
         <CardTitle>{t.dashboard.sections.tasksTitle}</CardTitle>
         <CardDescription>{t.dashboard.sections.tasksSubtitle}</CardDescription>
@@ -34,49 +36,45 @@ export function TasksAttentionPanel({
         {tasks.length === 0 ? (
           <EmptyState title={t.topBar.noNotifications} />
         ) : (
-          <div className="divide-y divide-[#E2E8F0]">
+          <div className="divide-y divide-[var(--border-subtle)]">
             {tasks.map((task) => {
               const title = locale === 'ar' ? task.titleAr : task.title;
               const isHigh = task.priority === 'high';
 
               return (
                 <div key={task.id} className="px-5 py-3.5 space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-mono font-semibold text-[#0F2942]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono type-caption font-semibold text-[var(--text-secondary)] tabular-nums">
                       {task.referenceNumber}
                     </span>
-                    <span
-                      className={`inline-flex items-center gap-1 font-semibold ${
-                        isHigh ? 'text-[#D97706]' : 'text-[#475569]'
-                      }`}
-                    >
-                      {isHigh ? (
-                        <AlertTriangle className="h-3 w-3 shrink-0" />
-                      ) : task.status === 'review' ? (
-                        <Clock className="h-3 w-3 shrink-0" />
-                      ) : (
-                        <CheckCircle2 className="h-3 w-3 shrink-0" />
-                      )}
-                      <span>
-                        {task.priority.toUpperCase()} · {task.dueLabel}
-                      </span>
-                    </span>
+                    <StatusBadge
+                      status={
+                        isHigh
+                          ? 'review'
+                          : task.status === 'review'
+                            ? 'unknown'
+                            : 'verified'
+                      }
+                      label={`${task.priority.charAt(0).toUpperCase() + task.priority.slice(1)} · ${task.dueLabel}`}
+                    />
                   </div>
 
-                  <p className="text-xs font-medium text-[#0F172A] leading-relaxed">
+                  <p className="type-body font-medium text-[var(--text-primary)] leading-relaxed">
                     {title}
                   </p>
 
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#64748B]">
+                  <div className="flex items-center justify-between gap-2 type-caption text-[var(--text-muted)]">
                     <span>{task.assignedRole}</span>
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => onNavigateModule(task.moduleRef as ModuleId)}
-                      className="inline-flex items-center gap-1 font-semibold text-[#0D9488] hover:underline"
+                      className="text-[var(--primary)]"
                     >
                       <span>{t.dashboard.sections.inspectAction}</span>
-                      <ArrowUpRight className="h-3 w-3" />
-                    </button>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
                 </div>
               );

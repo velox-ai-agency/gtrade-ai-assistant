@@ -1,4 +1,3 @@
-import { CheckCircle2, Clock, FileText, Ship, Truck } from 'lucide-react';
 import { getTranslations } from '../../i18n';
 import { formatCurrencyValue, formatNumber } from '../../lib/utils';
 import {
@@ -15,16 +14,9 @@ import {
   CardHeader,
   CardTitle,
 } from '../ui/card';
+import { DataTable, DataTableColumn } from '../ui/data-table';
 import { Select } from '../ui/select';
-import { EmptyState } from '../ui/states';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '../ui/table';
+import { SemanticStatus, StatusBadge } from '../ui/status-badge';
 
 interface ShipmentsTableProps {
   locale: Locale;
@@ -35,52 +27,15 @@ interface ShipmentsTableProps {
   onResetFilters: () => void;
 }
 
-function StatusCell({
-  status,
-  label,
-}: {
-  status: OrderLifecycleStatus;
-  label: string;
-}) {
-  if (status === 'in_transit') {
-    return (
-      <span className="inline-flex items-center gap-1.5 font-medium text-[#0D9488] whitespace-nowrap">
-        <Ship className="h-3.5 w-3.5 shrink-0" />
-        <span>{label}</span>
-      </span>
-    );
-  }
-  if (status === 'docs_customs') {
-    return (
-      <span className="inline-flex items-center gap-1.5 font-medium text-[#D97706] whitespace-nowrap">
-        <FileText className="h-3.5 w-3.5 shrink-0" />
-        <span>{label}</span>
-      </span>
-    );
-  }
-  if (status === 'sourcing_packing') {
-    return (
-      <span className="inline-flex items-center gap-1.5 font-medium text-[#0F2942] whitespace-nowrap">
-        <Truck className="h-3.5 w-3.5 shrink-0" />
-        <span>{label}</span>
-      </span>
-    );
-  }
-  if (status === 'delivered') {
-    return (
-      <span className="inline-flex items-center gap-1.5 font-medium text-[#059669] whitespace-nowrap">
-        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-        <span>{label}</span>
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1.5 font-medium text-[#475569] whitespace-nowrap">
-      <Clock className="h-3.5 w-3.5 shrink-0" />
-      <span>{label}</span>
-    </span>
-  );
-}
+const SHIPMENT_SEMANTIC_STATUS: Record<OrderLifecycleStatus, SemanticStatus> = {
+  delivered: 'verified',
+  docs_customs: 'review',
+  in_transit: 'unknown',
+  sourcing_packing: 'unknown',
+  confirmed: 'unknown',
+  inquiry: 'unknown',
+  quoted: 'unknown',
+};
 
 export function ShipmentsTable({
   locale,
@@ -92,8 +47,98 @@ export function ShipmentsTable({
 }: ShipmentsTableProps) {
   const t = getTranslations(locale);
 
+  const columns: DataTableColumn<UpcomingShipmentRow>[] = [
+    {
+      id: 'orderDoc',
+      header: t.dashboard.table.orderDoc,
+      render: (row) => (
+        <div>
+          <div className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
+            {row.documentNumber}
+          </div>
+          <div className="font-mono type-caption text-[var(--text-muted)] tabular-nums">
+            {row.orderNumber} · {row.traceabilityLotCode}
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'buyerDest',
+      header: t.dashboard.table.buyerDest,
+      render: (row) => (
+        <div>
+          <div className="font-medium text-[var(--text-primary)]">
+            {row.buyerName}
+          </div>
+          <div className="type-caption text-[var(--text-muted)]">
+            {row.destinationPort}, {row.destinationCountry} · {row.incoterm}
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'commodityQty',
+      header: t.dashboard.table.commodityQty,
+      render: (row) => (
+        <div>
+          <div className="font-medium text-[var(--text-primary)]">
+            {row.productSummary}
+          </div>
+          <div className="font-mono type-caption text-[var(--text-muted)] tabular-nums">
+            {formatNumber(row.quantityValue)} {row.uom}
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'fulfillment',
+      header: t.dashboard.table.fulfillment,
+      render: (row) => (
+        <div>
+          <div className="font-medium text-[var(--text-primary)]">
+            {t.dashboard.fulfillmentModes[row.fulfillmentMode]}
+          </div>
+          <div className="type-caption text-[var(--text-muted)]">
+            {row.facilityOrSupplier}
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'etdVessel',
+      header: t.dashboard.table.etdVessel,
+      render: (row) => (
+        <div>
+          <div className="font-mono type-caption text-[var(--text-primary)] tabular-nums">
+            {row.etdDate}
+          </div>
+          <div className="type-caption text-[var(--text-muted)]">
+            {row.carrierOrVessel}
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'value',
+      header: t.dashboard.table.value,
+      align: 'end',
+      cellClassName: 'font-mono font-semibold whitespace-nowrap',
+      render: (row) => formatCurrencyValue(row.orderValueUsd, currency),
+    },
+    {
+      id: 'status',
+      header: t.dashboard.table.status,
+      render: (row) => (
+        <StatusBadge
+          status={SHIPMENT_SEMANTIC_STATUS[row.status]}
+          label={t.dashboard.statuses[row.status]}
+        />
+      ),
+    },
+  ];
+
   return (
-    <Card>
+    <Card className="overflow-hidden">
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle>{t.dashboard.sections.shipmentsTitle}</CardTitle>
@@ -108,7 +153,7 @@ export function ShipmentsTable({
           onChange={(e) =>
             onChangeFulfillmentFilter(e.target.value as FulfillmentMode | 'all')
           }
-          className="h-8 text-xs"
+          className="h-9 text-xs"
         >
           <option value="all">{t.dashboard.sections.filterAllFulfillment}</option>
           <option value="internal_packing">
@@ -127,82 +172,14 @@ export function ShipmentsTable({
       </CardHeader>
 
       <CardContent className="p-0">
-        {shipments.length === 0 ? (
-          <EmptyState
-            title={t.dashboard.table.emptySearch}
-            actionLabel={t.dashboard.table.resetFilter}
-            onAction={onResetFilters}
-          />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t.dashboard.table.orderDoc}</TableHead>
-                <TableHead>{t.dashboard.table.buyerDest}</TableHead>
-                <TableHead>{t.dashboard.table.commodityQty}</TableHead>
-                <TableHead>{t.dashboard.table.fulfillment}</TableHead>
-                <TableHead>{t.dashboard.table.etdVessel}</TableHead>
-                <TableHead className="text-end">{t.dashboard.table.value}</TableHead>
-                <TableHead>{t.dashboard.table.status}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shipments.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell className="whitespace-nowrap">
-                    <div className="font-mono font-semibold text-[#0F172A]">
-                      {row.documentNumber}
-                    </div>
-                    <div className="font-mono text-[11px] text-[#64748B]">
-                      {row.orderNumber} · {row.traceabilityLotCode}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="font-medium text-[#0F172A]">
-                      {row.buyerName}
-                    </div>
-                    <div className="text-[11px] text-[#64748B]">
-                      {row.destinationPort}, {row.destinationCountry} · {row.incoterm}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="font-medium text-[#0F172A]">
-                      {row.productSummary}
-                    </div>
-                    <div className="font-mono text-[11px] text-[#64748B] tabular-nums">
-                      {formatNumber(row.quantityValue)} {row.uom}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="font-medium text-[#0F172A]">
-                      {t.dashboard.fulfillmentModes[row.fulfillmentMode]}
-                    </div>
-                    <div className="text-[11px] text-[#64748B]">
-                      {row.facilityOrSupplier}
-                    </div>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    <div className="font-mono text-xs text-[#0F172A] tabular-nums">
-                      {row.etdDate}
-                    </div>
-                    <div className="text-[11px] text-[#64748B]">
-                      {row.carrierOrVessel}
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-end font-mono font-semibold text-[#0F172A] tabular-nums whitespace-nowrap">
-                    {formatCurrencyValue(row.orderValueUsd, currency)}
-                  </TableCell>
-                  <TableCell>
-                    <StatusCell
-                      status={row.status}
-                      label={t.dashboard.statuses[row.status]}
-                    />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+        <DataTable
+          data={shipments}
+          columns={columns}
+          getRowKey={(row) => row.id}
+          emptyTitle={t.dashboard.table.emptySearch}
+          emptyActionLabel={t.dashboard.table.resetFilter}
+          onEmptyAction={onResetFilters}
+        />
       </CardContent>
     </Card>
   );

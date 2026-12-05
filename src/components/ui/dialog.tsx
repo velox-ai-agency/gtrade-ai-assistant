@@ -1,6 +1,5 @@
 import * as React from 'react';
 import { X } from 'lucide-react';
-import { cn } from '../../lib/utils';
 import { Button } from './button';
 
 interface ConfirmDialogProps {
@@ -35,25 +34,21 @@ export function ConfirmDialog({
       aria-modal="true"
     >
       <div
-        className="fixed inset-0 bg-slate-950/50"
+        className="fixed inset-0 bg-[var(--backdrop-scrim)]"
         onClick={onCancel}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-md rounded-lg border border-[#E2E8F0] bg-white p-5 shadow-xl space-y-4">
+      <div className="relative z-10 w-full max-w-md rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-[var(--text-primary)] shadow-[var(--shadow-popover)] space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="font-display text-sm font-bold text-[#0F172A]">
-              {title}
-            </h3>
-            <p className="mt-1 text-xs text-[#64748B] leading-relaxed">
-              {description}
-            </p>
+            <h3 className="type-section-title">{title}</h3>
+            <p className="mt-1 type-caption leading-relaxed">{description}</p>
           </div>
           <button
             type="button"
             onClick={onCancel}
             aria-label="Close"
-            className="rounded p-1 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+            className="rounded-[var(--radius-base)] p-1 text-[var(--text-muted)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -61,16 +56,14 @@ export function ConfirmDialog({
 
         {children && <div>{children}</div>}
 
-        <div className="flex items-center justify-end gap-2 border-t border-[#E2E8F0] pt-3">
-          <Button variant="outline" size="sm" onClick={onCancel}>
+        <div className="flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-4">
+          <Button variant="ghost" size="sm" onClick={onCancel}>
             {cancelLabel}
           </Button>
           <Button
+            variant={destructive ? 'danger' : 'primary'}
             size="sm"
             onClick={onConfirm}
-            className={cn(
-              destructive && 'bg-[#DC2626] hover:bg-[#B91C1C] text-white'
-            )}
           >
             {confirmLabel}
           </Button>

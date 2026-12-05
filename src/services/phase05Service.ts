@@ -1,3 +1,4 @@
+import { companyFetch } from './companyContext';
 import { DataClassificationMode } from '../types/hermes';
 import {
   ExportDocumentPacket,
@@ -21,7 +22,7 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
 }
 
 export async function fetchPhase05Snapshot(): Promise<Phase05Snapshot> {
-  const res = await fetch('/api/phase05/snapshot');
+  const res = await companyFetch('/api/phase05/snapshot');
   if (!res.ok) {
     throw new Error(
       await readErrorMessage(res, 'Unable to load Phase 05 export operations workspace.')
@@ -41,7 +42,7 @@ export async function createProductionBatchRequest(payload: {
   supervisorName?: string;
   notes?: string;
 }): Promise<{ batch: ProductionBatchRecord; snapshot: Phase05Snapshot }> {
-  const res = await fetch('/api/phase05/packing-batches', {
+  const res = await companyFetch('/api/phase05/packing-batches', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -68,7 +69,7 @@ export async function advanceProductionBatchRequest(
     transferToColdRoom?: boolean;
   }
 ): Promise<Phase05Snapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/phase05/packing-batches/${encodeURIComponent(batchId)}`,
     {
       method: 'PATCH',
@@ -91,7 +92,7 @@ export async function recordColdRoomTelemetryRequest(
     relativeHumidityPct?: number;
   }
 ): Promise<Phase05Snapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/phase05/cold-rooms/${encodeURIComponent(roomId)}/telemetry`,
     {
       method: 'POST',
@@ -115,7 +116,7 @@ export async function reserveInventoryLotRequest(
     actorName?: string;
   }
 ): Promise<Phase05Snapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/phase05/inventory/${encodeURIComponent(lotId)}/reserve`,
     {
       method: 'POST',
@@ -141,7 +142,7 @@ export async function createExportDocumentPacketRequest(payload: {
   invoiceTotalUsd: number;
   lcClauseCheckNote?: string;
 }): Promise<{ packet: ExportDocumentPacket; snapshot: Phase05Snapshot }> {
-  const res = await fetch('/api/phase05/document-packets', {
+  const res = await companyFetch('/api/phase05/document-packets', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -169,7 +170,7 @@ export async function updateExportDocumentPacketRequest(
     actorName?: string;
   }
 ): Promise<Phase05Snapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/phase05/document-packets/${encodeURIComponent(packetId)}`,
     {
       method: 'PATCH',
@@ -204,7 +205,7 @@ export async function createShipmentBookingRequest(payload: {
   etaDate?: string;
   notes?: string;
 }): Promise<{ shipment: ShipmentBookingRecord; snapshot: Phase05Snapshot }> {
-  const res = await fetch('/api/phase05/shipments', {
+  const res = await companyFetch('/api/phase05/shipments', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -224,7 +225,7 @@ export async function advanceShipmentMilestoneRequest(
   shipmentId: string,
   milestoneStatus: ShipmentMilestoneStatus
 ): Promise<Phase05Snapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/phase05/shipments/${encodeURIComponent(shipmentId)}/milestone`,
     {
       method: 'PATCH',
@@ -248,7 +249,7 @@ export async function fetchPhase05AdvisoryRequest(
     | 'shipping_logistics',
   dataScope: DataClassificationMode
 ): Promise<Phase05AiAdvisory> {
-  const res = await fetch('/api/phase05/advisory', {
+  const res = await companyFetch('/api/phase05/advisory', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ moduleId, dataScope }),

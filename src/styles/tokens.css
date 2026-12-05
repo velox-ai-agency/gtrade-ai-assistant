@@ -1,0 +1,149 @@
+/* ============================================================================
+   Smart AI Trader — Central Design Tokens
+   Calm B2B Export Theme: 90% Neutral Grays, 1 Primary (Deep Teal), Strict Semantic Statuses
+   Light Theme Default + Dark Mode (.dark)
+   8px Spacing Scale · 8px Border Radius · Max 4 Type Sizes · Tabular Numerals
+   ============================================================================ */
+
+:root {
+  color-scheme: light;
+
+  /* 1. Surfaces & Neutrals (90% of UI) */
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f1f5f9;
+  --bg-surface-subtle: #f8fafc;
+  --bg-sidebar: #f8fafc;
+  --bg-sidebar-hover: #eef2f6;
+  --bg-sidebar-active: #ffffff;
+
+  /* 2. Hairline Borders & Dividers */
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --border-sidebar: #e2e8f0;
+
+  /* 3. Typography Colors (WCAG AA compliant >= 4.5:1) */
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --text-inverse: #ffffff;
+
+  /* 4. Primary Accent (Deep Teal — single primary accent across UI) */
+  --primary: #0f766e;
+  --primary-hover: #115e59;
+  --primary-foreground: #ffffff;
+  --primary-tint: rgba(15, 118, 110, 0.06);
+  --primary-tint-border: rgba(15, 118, 110, 0.28);
+  --focus-ring: #0f766e;
+
+  /* 5. Semantic Status Colors (ONLY used for status) */
+  /* Green = Verified / Approved */
+  --status-verified-fg: #15803d;
+  --status-verified-bg: #f0fdf4;
+  --status-verified-border: #bbf7d0;
+
+  /* Amber = Needs Review / On Hold / Unverified / Possible Match */
+  --status-review-fg: #b45309;
+  --status-review-bg: #fffbeb;
+  --status-review-border: #fde68a;
+
+  /* Red = Critical / Blocked / Danger */
+  --status-critical-fg: #b91c1c;
+  --status-critical-bg: #fef2f2;
+  --status-critical-border: #fecaca;
+
+  /* Gray = Unknown / Not Checked */
+  --status-unknown-fg: #475569;
+  --status-unknown-bg: #f1f5f9;
+  --status-unknown-border: #e2e8f0;
+
+  /* 6. Spacing Scale (8px grid) */
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-6: 48px;
+
+  /* 7. Radius & Elevation (Soft borders, minimal shadows) */
+  --radius-base: 8px;
+  --shadow-popover: 0 4px 16px rgba(15, 23, 42, 0.08);
+  --backdrop-scrim: rgba(15, 23, 42, 0.45);
+
+  /* 8. Typography Family & Strict 4-Size Scale */
+  --font-sans: 'DM Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  --font-sans-ar: 'IBM Plex Sans Arabic', 'DM Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --text-page-title: 1.375rem;   /* 22px */
+  --text-section-title: 1rem;    /* 16px */
+  --text-body: 0.875rem;         /* 14px */
+  --text-caption: 0.75rem;       /* 12px */
+
+  /* Compatibility aliases for existing tokens */
+  --background: var(--bg-canvas);
+  --foreground: var(--text-primary);
+  --card: var(--bg-surface);
+  --card-foreground: var(--text-primary);
+  --muted: var(--bg-surface-muted);
+  --muted-foreground: var(--text-muted);
+  --secondary: var(--primary);
+  --secondary-foreground: var(--primary-foreground);
+  --destructive: var(--status-critical-fg);
+  --destructive-foreground: #ffffff;
+  --border: var(--border-subtle);
+  --input: var(--border-strong);
+  --ring: var(--focus-ring);
+  --radius: var(--radius-base);
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* 1. Surfaces & Neutrals (Calm Dark Slate) */
+  --bg-canvas: #0b1120;
+  --bg-surface: #111827;
+  --bg-surface-muted: #1e293b;
+  --bg-surface-subtle: #0f172a;
+  --bg-sidebar: #0f172a;
+  --bg-sidebar-hover: #1e293b;
+  --bg-sidebar-active: #1e293b;
+
+  /* 2. Hairline Borders & Dividers */
+  --border-subtle: #1e293b;
+  --border-strong: #334155;
+  --border-sidebar: #1e293b;
+
+  /* 3. Typography Colors (WCAG AA compliant on dark) */
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-inverse: #ffffff;
+
+  /* 4. Primary Accent (Deep Teal tuned for dark surfaces) */
+  --primary: #0f766e;
+  --primary-hover: #0d9488;
+  --primary-foreground: #ffffff;
+  --primary-tint: rgba(20, 184, 166, 0.1);
+  --primary-tint-border: rgba(20, 184, 166, 0.35);
+  --focus-ring: #14b8a6;
+
+  /* 5. Semantic Status Colors */
+  --status-verified-fg: #4ade80;
+  --status-verified-bg: rgba(34, 197, 94, 0.12);
+  --status-verified-border: rgba(34, 197, 94, 0.3);
+
+  --status-review-fg: #fbbf24;
+  --status-review-bg: rgba(245, 158, 11, 0.12);
+  --status-review-border: rgba(245, 158, 11, 0.3);
+
+  --status-critical-fg: #f87171;
+  --status-critical-bg: rgba(239, 68, 68, 0.12);
+  --status-critical-border: rgba(239, 68, 68, 0.3);
+
+  --status-unknown-fg: #94a3b8;
+  --status-unknown-bg: rgba(148, 163, 184, 0.12);
+  --status-unknown-border: rgba(148, 163, 184, 0.25);
+
+  --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --backdrop-scrim: rgba(2, 6, 23, 0.7);
+}

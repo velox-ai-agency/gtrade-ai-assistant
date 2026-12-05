@@ -381,7 +381,7 @@ export function MarketDashboardPage({
               <div className="rounded border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B]">
                   <span className="font-semibold text-[#0F2942]">
-                    {briefResult.skillId} · [{t.marketIntel.provenance[briefResult.provenance]}]
+                    {briefResult.skillId} · {t.marketIntel.provenance[briefResult.provenance]}
                   </span>
                   <span className="tabular-nums">{briefResult.modelUsed}</span>
                 </div>

@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import {
+  DEFAULT_COMPANY_ID,
+  getActiveServerCompanyId,
+  readScopedStoreFile,
+  writeScopedStoreFile,
+} from './companyScope';
 import { MODULE_REGISTRY } from '../src/config/modules';
 import { DataClassificationMode } from '../src/types/hermes';
 import { ModuleId } from '../src/types/navigation';
@@ -23,8 +27,7 @@ import {
   getWorkflowEngineSnapshot,
 } from './workflowEngineStore';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const STORE_PATH = path.join(DATA_DIR, 'phase08-governance.json');
+const STORE_FILE = 'phase08-governance.json';
 const GENESIS_HASH = '0'.repeat(64);
 
 const AVAILABLE_PERMISSIONS: string[] = Array.from(
@@ -193,7 +196,57 @@ function verifyChainIntegrity(
   };
 }
 
-function createSeedData(): PersistedPhase08Store {
+function createSeedData(
+  companyId = getActiveServerCompanyId()
+): PersistedPhase08Store {
+  const base = createDeltaHorizonSeedData();
+  if (companyId === DEFAULT_COMPANY_ID) {
+    return base;
+  }
+  if (companyId === 'cmp-nile-trading') {
+    const nvftUsers: ErpUserAccount[] = [
+      {
+        id: 'usr-nvft-01',
+        userCode: 'NVFT-USR-001',
+        fullName: 'Sherif Abdelrahman (Sample)',
+        email: 's.abdelrahman@nvft-trading.example',
+        title: 'Trading Managing Director',
+        department: 'Trading Desk',
+        roleId: 'super_admin',
+        roleName: base.roles[0].name,
+        assignedBranches: ['Cairo International Trading Desk'],
+        approvalLimitUsd: null,
+        aiExecutionCeiling: 'requires_human_approval',
+        mfaEnabled: true,
+        status: 'active',
+        lastActiveAt: new Date().toISOString(),
+        createdAt: '2026-11-05T09:00:00Z',
+        isDemoData: true,
+      },
+    ];
+    let nvftChain: GovernanceAuditEvent[] = [];
+    nvftChain = appendChainedAuditEvent(nvftChain, {
+      timestamp: '2026-11-05T09:05:00Z',
+      actorName: 'Sherif Abdelrahman',
+      actorRole: 'Trading Managing Director',
+      category: 'system_security',
+      severity: 'info',
+      moduleId: 'users_permissions',
+      action: 'NVFT_TENANT_ISOLATED',
+      targetEntity: 'cmp-nile-trading',
+      summary:
+        'Initialized isolated governance workspace and audit hash chain for Nile Valley Fresh Trading Co.',
+    });
+    return { roles: base.roles, users: nvftUsers, auditChain: nvftChain };
+  }
+  return {
+    roles: base.roles,
+    users: [],
+    auditChain: [],
+  };
+}
+
+function createDeltaHorizonSeedData(): PersistedPhase08Store {
   const now = new Date().toISOString();
 
   const roles: RbacRoleDefinition[] = [
@@ -447,39 +500,36 @@ function createSeedData(): PersistedPhase08Store {
 }
 
 async function readStore(): Promise<PersistedPhase08Store> {
+  const companyId = getActiveServerCompanyId();
   try {
-    const raw = await fs.readFile(STORE_PATH, 'utf8');
+    const raw = await readScopedStoreFile(STORE_FILE, companyId);
     const parsed = JSON.parse(raw) as Partial<PersistedPhase08Store>;
-    const seed = createSeedData();
+    const seed = createSeedData(companyId);
     return {
       roles:
         Array.isArray(parsed.roles) && parsed.roles.length > 0
           ? parsed.roles
           : seed.roles,
-      users:
-        Array.isArray(parsed.users) && parsed.users.length > 0
-          ? parsed.users
-          : seed.users,
-      auditChain:
-        Array.isArray(parsed.auditChain) && parsed.auditChain.length > 0
-          ? parsed.auditChain
-          : seed.auditChain,
+      users: Array.isArray(parsed.users) ? parsed.users : seed.users,
+      auditChain: Array.isArray(parsed.auditChain)
+        ? parsed.auditChain
+        : seed.auditChain,
     };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      const seed = createSeedData();
-      await writeStore(seed);
+      const seed = createSeedData(companyId);
+      await writeStore(seed, companyId);
       return seed;
     }
     throw err;
   }
 }
 
-async function writeStore(data: PersistedPhase08Store): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(data, null, 2), 'utf8');
-  await fs.rename(tempPath, STORE_PATH);
+async function writeStore(
+  data: PersistedPhase08Store,
+  companyId = getActiveServerCompanyId()
+): Promise<void> {
+  await writeScopedStoreFile(STORE_FILE, JSON.stringify(data, null, 2), companyId);
 }
 
 export async function getPhase08Snapshot(): Promise<Phase08Snapshot> {

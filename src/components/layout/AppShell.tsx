@@ -39,12 +39,21 @@ interface AppShellProps {
   hermesChecking: boolean;
   hermesVerifyingControls: boolean;
   dataScope: DataClassificationMode;
+  pendingAssistantAction?: { prompt: string; nonce: number } | null;
   onToggleAssistant: () => void;
   onCloseAssistant: () => void;
   onRefreshHermesStatus: () => Promise<void>;
   onVerifyHermesControls: () => Promise<void>;
   onChangeDataScope: (mode: DataClassificationMode) => void;
   onProposalApplied?: (payload: ProposalAppliedCallbackPayload) => void;
+  onApplyEditedProposal?: (
+    proposal: import('../../types/hermes').AssistantProposal,
+    editedValue: string
+  ) => Promise<void>;
+  onAcceptReplySuggestion?: (
+    scope: ScopedRecordRef,
+    finalText: string
+  ) => Promise<void> | void;
   onToggleSidebarCollapse: () => void;
   onSetMobileMenuOpen: (open: boolean) => void;
   onSelectModule: (id: ModuleId) => void;
@@ -54,6 +63,8 @@ interface AppShellProps {
   onChangeCurrency: (curr: CurrencyCode) => void;
   onChangeGlobalSearch: (q: string) => void;
   onMarkAllNotificationsRead: () => void;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
   children: React.ReactNode;
 }
 
@@ -75,12 +86,15 @@ export function AppShell({
   hermesChecking,
   hermesVerifyingControls,
   dataScope,
+  pendingAssistantAction = null,
   onToggleAssistant,
   onCloseAssistant,
   onRefreshHermesStatus,
   onVerifyHermesControls,
   onChangeDataScope,
   onProposalApplied,
+  onApplyEditedProposal,
+  onAcceptReplySuggestion,
   onToggleSidebarCollapse,
   onSetMobileMenuOpen,
   onSelectModule,
@@ -90,13 +104,15 @@ export function AppShell({
   onChangeCurrency,
   onChangeGlobalSearch,
   onMarkAllNotificationsRead,
+  theme = 'light',
+  onToggleTheme,
   children,
 }: AppShellProps) {
   const t = getTranslations(locale);
   const currentModule = getModuleById(activeModuleId);
 
   return (
-    <div className="min-h-screen flex bg-[#F8FAFC] text-[#0F172A]">
+    <div className="min-h-screen flex bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <Sidebar
         locale={locale}
         activeModuleId={activeModuleId}
@@ -129,19 +145,17 @@ export function AppShell({
           assistantOpen={assistantOpen}
           onToggleAssistant={onToggleAssistant}
           hermesStatus={hermesStatus}
+          theme={theme}
+          onToggleTheme={onToggleTheme}
         />
 
-        {/* Honest Sample-Data & Architecture Notice */}
-        <div className="border-b border-[#E2E8F0] bg-[#EFF6FF] px-4 py-2 text-[11px] text-[#1E3A5F] sm:px-6">
-          <div className="mx-auto max-w-[1440px]">{t.demoNotice}</div>
-        </div>
-
         <div className="flex min-h-0 flex-1">
-          <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 min-w-0">
+          <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6 min-w-0">
             {children}
           </main>
 
           <SideAssistantPanel
+            key={`${activeCompany.id}:${activeScope.recordType}:${activeScope.recordId}`}
             locale={locale}
             open={assistantOpen}
             screenName={t.modules[currentModule.id].title}
@@ -150,10 +164,17 @@ export function AppShell({
             checkingStatus={hermesChecking}
             verifyingControls={hermesVerifyingControls}
             dataScope={dataScope}
+            pendingAssistantAction={pendingAssistantAction}
             onChangeDataScope={onChangeDataScope}
             onRefreshStatus={onRefreshHermesStatus}
             onVerifyControls={onVerifyHermesControls}
             onProposalApplied={onProposalApplied}
+            onApplyEditedProposal={onApplyEditedProposal}
+            onAcceptReplySuggestion={onAcceptReplySuggestion}
+            onOpenSystemSettings={() => {
+              onSelectModule('system_configuration');
+              onCloseAssistant();
+            }}
             onClose={onCloseAssistant}
           />
         </div>

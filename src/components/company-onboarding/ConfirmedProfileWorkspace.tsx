@@ -29,7 +29,9 @@ import {
 import { Locale } from '../../types/domain';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { FormField } from '../ui/form-field';
 import { Input } from '../ui/input';
+import { StatusBadge } from '../ui/status-badge';
 
 interface ConfirmedProfileWorkspaceProps {
   locale: Locale;
@@ -152,23 +154,23 @@ export function ConfirmedProfileWorkspace({
   ) => {
     if (field === 'mainProducts') {
       if (snap.mainProducts.status === 'unanswered') {
-        return <span className="text-[#94A3B8]">{copy.unansweredLabel}</span>;
+        return <span className="text-[var(--text-muted)]">{copy.unansweredLabel}</span>;
       }
       if (snap.mainProducts.status === 'unknown') {
         return (
-          <span className="inline-flex items-center gap-1.5 font-medium text-[#B45309]">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--status-review-fg)]">
             <HelpCircle className="h-3.5 w-3.5 shrink-0" />
             <span>{copy.unknownLabel}</span>
           </span>
         );
       }
       return (
-        <ul className="space-y-1 text-[#0F172A]">
+        <ul className="space-y-1 text-[var(--text-primary)]">
           {snap.mainProducts.items.map((item) => (
             <li key={item.id}>
               <span className="font-semibold">{item.name}</span>
               {item.description ? (
-                <span className="text-[#475569]"> — {item.description}</span>
+                <span className="text-[var(--text-secondary)]"> — {item.description}</span>
               ) : null}
             </li>
           ))}
@@ -177,35 +179,35 @@ export function ConfirmedProfileWorkspace({
     }
     if (field === 'targetMarkets') {
       if (snap.targetMarkets.status === 'unanswered') {
-        return <span className="text-[#94A3B8]">{copy.unansweredLabel}</span>;
+        return <span className="text-[var(--text-muted)]">{copy.unansweredLabel}</span>;
       }
       if (snap.targetMarkets.status === 'unknown') {
         return (
-          <span className="inline-flex items-center gap-1.5 font-medium text-[#B45309]">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--status-review-fg)]">
             <HelpCircle className="h-3.5 w-3.5 shrink-0" />
             <span>{copy.unknownLabel}</span>
           </span>
         );
       }
       return (
-        <span className="font-semibold text-[#0F172A]">
+        <span className="font-semibold text-[var(--text-primary)]">
           {snap.targetMarkets.items.join(', ')}
         </span>
       );
     }
     const f = snap[field];
     if (f.status === 'unanswered') {
-      return <span className="text-[#94A3B8]">{copy.unansweredLabel}</span>;
+      return <span className="text-[var(--text-muted)]">{copy.unansweredLabel}</span>;
     }
     if (f.status === 'unknown') {
       return (
-        <span className="inline-flex items-center gap-1.5 font-medium text-[#B45309]">
+        <span className="inline-flex items-center gap-1.5 font-medium text-[var(--status-review-fg)]">
           <HelpCircle className="h-3.5 w-3.5 shrink-0" />
           <span>{copy.unknownLabel}</span>
         </span>
       );
     }
-    return <span className="font-semibold text-[#0F172A]">{f.value}</span>;
+    return <span className="font-semibold text-[var(--text-primary)]">{f.value}</span>;
   };
 
   const handleOpenStagedEdit = async (field: OnboardingFieldKey) => {
@@ -382,17 +384,17 @@ export function ConfirmedProfileWorkspace({
   if (selectedVersionSnapshot) {
     return (
       <div className="space-y-6" data-testid="readonly-version-viewer">
-        <div className="flex flex-col gap-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2.5 text-xs">
-            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#0F2942]" />
+        <div className="flex flex-col gap-3 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5 type-caption">
+            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]" />
             <div>
-              <div className="font-semibold text-[#0F172A]">
+              <div className="font-semibold text-[var(--text-primary)]">
                 {copy.readOnlyVersionBanner.replace(
                   '{version}',
                   String(selectedVersionSnapshot.version)
                 )}
               </div>
-              <div className="mt-0.5 text-[#475569]">
+              <div className="mt-0.5 text-[var(--text-secondary)]">
                 {copy.readOnlyVersionNote} · {copy.confirmedAtLabel}:{' '}
                 <span className="font-mono tabular-nums">
                   {new Date(selectedVersionSnapshot.confirmedAt).toLocaleString(
@@ -405,7 +407,7 @@ export function ConfirmedProfileWorkspace({
 
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="sm"
             onClick={() => setViewingVersionNumber(null)}
             data-testid="back-to-current-version-btn"
@@ -421,7 +423,7 @@ export function ConfirmedProfileWorkspace({
         </div>
 
         <Card>
-          <CardHeader className="border-b border-[#E2E8F0]">
+          <CardHeader className="border-b border-[var(--border-subtle)]">
             <CardTitle>
               {selectedVersionSnapshot.companyName.status === 'answered'
                 ? selectedVersionSnapshot.companyName.value
@@ -431,13 +433,13 @@ export function ConfirmedProfileWorkspace({
             <CardDescription>{copy.readOnlyVersionNote}</CardDescription>
           </CardHeader>
           <CardContent className="p-0">
-            <div className="divide-y divide-[#E2E8F0]">
+            <div className="divide-y divide-[var(--border-subtle)]">
               {ONBOARDING_QUESTION_STEPS.map((fk) => (
                 <div
                   key={fk}
-                  className="grid grid-cols-1 gap-2 px-5 py-3.5 text-xs sm:grid-cols-12"
+                  className="grid grid-cols-1 gap-2 px-5 py-3.5 type-caption sm:grid-cols-12"
                 >
-                  <div className="font-medium text-[#64748B] sm:col-span-4">
+                  <div className="font-medium text-[var(--text-muted)] sm:col-span-4">
                     {copy.fields[fk]}
                   </div>
                   <div className="sm:col-span-8">
@@ -458,14 +460,17 @@ export function ConfirmedProfileWorkspace({
       <div className="space-y-6 lg:col-span-7">
         {/* Current Confirmed Version Card */}
         <Card data-testid="confirmed-profile-card">
-          <CardHeader className="border-b border-[#E2E8F0]">
+          <CardHeader className="border-b border-[var(--border-subtle)]">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2 text-xs text-[#0D9488] font-semibold">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  <span>
-                    {copy.confirmedBannerTitle} · {copy.versionLabel}{' '}
-                    <span className="font-mono tabular-nums" data-testid="confirmed-version-number">
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge
+                    status="verified"
+                    label={copy.confirmedBannerTitle}
+                  />
+                  <span className="font-mono type-caption tabular-nums text-[var(--text-primary)]">
+                    {copy.versionLabel}{' '}
+                    <span data-testid="confirmed-version-number">
                       {profile.version}
                     </span>
                   </span>
@@ -475,7 +480,7 @@ export function ConfirmedProfileWorkspace({
                 </CardDescription>
                 {profile.confirmedAt && (
                   <div
-                    className="mt-1 font-mono text-[11px] tabular-nums text-[#64748B]"
+                    className="mt-1 font-mono type-caption tabular-nums"
                     data-testid="confirmed-timestamp"
                     data-confirmed-at={profile.confirmedAt}
                   >
@@ -490,7 +495,7 @@ export function ConfirmedProfileWorkspace({
               {!staged && (
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={saving}
                   onClick={() => void handleOpenStagedEdit('country')}
@@ -504,14 +509,14 @@ export function ConfirmedProfileWorkspace({
           </CardHeader>
 
           <CardContent className="p-0">
-            <div className="divide-y divide-[#E2E8F0]">
+            <div className="divide-y divide-[var(--border-subtle)]">
               {ONBOARDING_QUESTION_STEPS.map((fk) => (
                 <div
                   key={fk}
-                  className="flex items-start justify-between gap-4 px-5 py-3.5 text-xs"
+                  className="flex items-start justify-between gap-4 px-5 py-3.5 type-caption"
                 >
                   <div className="space-y-1 min-w-0">
-                    <div className="font-medium text-[#64748B]">{copy.fields[fk]}</div>
+                    <div className="font-medium text-[var(--text-muted)]">{copy.fields[fk]}</div>
                     <div data-testid={`confirmed-value-${fk}`}>
                       {renderSnapshotFieldContent(confirmedValues, fk)}
                     </div>
@@ -536,7 +541,7 @@ export function ConfirmedProfileWorkspace({
         {/* Staged Edit & Before/After Diff Preview */}
         {staged && previewValues && (
           <Card data-testid="staged-edit-panel">
-            <CardHeader className="border-b border-[#E2E8F0]">
+            <CardHeader className="border-b border-[var(--border-subtle)]">
               <CardTitle>{copy.stagedEditTitle}</CardTitle>
               <CardDescription>{copy.stagedEditSubtitle}</CardDescription>
 
@@ -545,21 +550,18 @@ export function ConfirmedProfileWorkspace({
                 {ONBOARDING_QUESTION_STEPS.map((fk) => {
                   const selected = activeField === fk;
                   return (
-                    <button
+                    <Button
                       key={fk}
                       type="button"
+                      size="sm"
+                      variant={selected ? 'primary' : 'secondary'}
                       onClick={() => {
                         setActiveField(fk);
                         void onStartOrUpdateStagedEdit(profile.id, { activeField: fk });
                       }}
-                      className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
-                        selected
-                          ? 'bg-[#0F2942] text-white'
-                          : 'border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A]'
-                      }`}
                     >
                       {copy.fields[fk]}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
@@ -569,7 +571,7 @@ export function ConfirmedProfileWorkspace({
               {serverError && (
                 <div
                   role="alert"
-                  className="flex items-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]"
+                  className="flex items-center gap-2 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2 type-caption text-[var(--status-critical-fg)]"
                 >
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span>{serverError}</span>
@@ -579,7 +581,7 @@ export function ConfirmedProfileWorkspace({
               {validationError && (
                 <div
                   role="alert"
-                  className="flex items-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]"
+                  className="flex items-center gap-2 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2 type-caption text-[var(--status-critical-fg)]"
                 >
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span>{validationError}</span>
@@ -597,19 +599,21 @@ export function ConfirmedProfileWorkspace({
                   }}
                   className="space-y-3"
                 >
-                  <label className="block text-xs font-semibold text-[#0F172A]">
-                    {copy.fields[activeField]}
-                  </label>
-                  <Input
-                    data-testid={`staged-input-${activeField}`}
-                    value={textInput}
-                    onChange={(e) => handleTextInputChange(activeField, e.target.value)}
-                    placeholder={copy.questions[activeField].placeholder}
-                  />
+                  <FormField
+                    id={`staged-field-${activeField}`}
+                    label={copy.fields[activeField]}
+                  >
+                    <Input
+                      data-testid={`staged-input-${activeField}`}
+                      value={textInput}
+                      onChange={(e) => handleTextInputChange(activeField, e.target.value)}
+                      placeholder={copy.questions[activeField].placeholder}
+                    />
+                  </FormField>
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="submit"
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       disabled={saving}
                       data-testid="stage-change-btn"
@@ -633,27 +637,29 @@ export function ConfirmedProfileWorkspace({
               {activeField === 'mainProducts' && (
                 <div className="space-y-3">
                   {draftProducts.length > 0 && (
-                    <div className="divide-y divide-[#E2E8F0] border-t border-b border-[#E2E8F0]">
+                    <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
                       {draftProducts.map((item) => (
                         <div
                           key={item.id}
-                          className="flex items-center justify-between py-2 text-xs"
+                          className="flex items-center justify-between py-2 type-caption"
                         >
-                          <span>
+                          <span className="text-[var(--text-primary)]">
                             <strong>{item.name}</strong>
                             {item.description ? ` — ${item.description}` : ''}
                           </span>
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="sm"
                             onClick={() =>
                               setDraftProducts((prev) =>
                                 prev.filter((p) => p.id !== item.id)
                               )
                             }
-                            className="text-[11px] text-[#64748B] hover:text-[#B91C1C]"
+                            className="text-[var(--status-critical-fg)]"
                           >
                             {copy.removeItem}
-                          </button>
+                          </Button>
                         </div>
                       ))}
                     </div>
@@ -674,7 +680,7 @@ export function ConfirmedProfileWorkspace({
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       disabled={saving}
                       onClick={() => void handleStageProducts()}
@@ -700,22 +706,24 @@ export function ConfirmedProfileWorkspace({
               {activeField === 'targetMarkets' && (
                 <div className="space-y-3">
                   {draftMarkets.length > 0 && (
-                    <div className="divide-y divide-[#E2E8F0] border-t border-b border-[#E2E8F0]">
+                    <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
                       {draftMarkets.map((mkt) => (
                         <div
                           key={mkt}
-                          className="flex items-center justify-between py-2 text-xs"
+                          className="flex items-center justify-between py-2 type-caption"
                         >
-                          <span className="font-semibold">{mkt}</span>
-                          <button
+                          <span className="font-semibold text-[var(--text-primary)]">{mkt}</span>
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="sm"
                             onClick={() =>
                               setDraftMarkets((prev) => prev.filter((m) => m !== mkt))
                             }
-                            className="text-[11px] text-[#64748B] hover:text-[#B91C1C]"
+                            className="text-[var(--status-critical-fg)]"
                           >
                             {copy.removeItem}
-                          </button>
+                          </Button>
                         </div>
                       ))}
                     </div>
@@ -729,7 +737,7 @@ export function ConfirmedProfileWorkspace({
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       disabled={saving}
                       onClick={() => void handleStageMarkets()}
@@ -754,16 +762,16 @@ export function ConfirmedProfileWorkspace({
 
               {/* Before / After Preview */}
               <div
-                className="border-t border-[#E2E8F0] pt-4 space-y-2.5"
+                className="border-t border-[var(--border-subtle)] pt-4 space-y-2.5"
                 data-testid="staged-diff-preview"
               >
-                <div className="text-xs font-semibold text-[#0F172A]">
+                <div className="type-caption font-semibold text-[var(--text-primary)]">
                   {copy.beforeAfterPreviewTitle}
                 </div>
                 {changedFields.length === 0 ? (
-                  <p className="text-xs text-[#64748B]">{copy.noPendingChangesYet}</p>
+                  <p className="type-caption">{copy.noPendingChangesYet}</p>
                 ) : (
-                  <div className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-md">
+                  <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-[var(--radius-base)]">
                     {changedFields.map((fk) => {
                       const beforeStr = formatFieldText(confirmedValues, fk);
                       const afterStr = formatFieldText(previewValues, fk);
@@ -773,16 +781,16 @@ export function ConfirmedProfileWorkspace({
                           data-testid={`diff-row-${fk}`}
                           data-before={beforeStr}
                           data-after={afterStr}
-                          className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-xs"
+                          className="flex flex-wrap items-center gap-2 px-3 py-2.5 type-caption"
                         >
-                          <span className="font-semibold text-[#475569]">
+                          <span className="font-semibold text-[var(--text-secondary)]">
                             {copy.fields[fk]}:
                           </span>
-                          <span className="text-[#64748B] line-through">
+                          <span className="text-[var(--text-muted)] line-through">
                             {beforeStr}
                           </span>
-                          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#0D9488] rtl:rotate-180" />
-                          <span className="font-semibold text-[#0F172A]">
+                          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[var(--primary)] rtl:rotate-180" />
+                          <span className="font-semibold text-[var(--text-primary)]">
                             {afterStr}
                           </span>
                         </div>
@@ -793,10 +801,10 @@ export function ConfirmedProfileWorkspace({
               </div>
 
               {/* Approve / Cancel Actions */}
-              <div className="flex flex-wrap items-center gap-2.5 border-t border-[#E2E8F0] pt-4">
+              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-4">
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="primary"
                   size="sm"
                   disabled={saving}
                   onClick={async () => {
@@ -825,7 +833,7 @@ export function ConfirmedProfileWorkspace({
 
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
                   disabled={saving}
                   onClick={() => {
@@ -845,15 +853,15 @@ export function ConfirmedProfileWorkspace({
 
       {/* Right Column: Version History */}
       <Card className="lg:col-span-5" data-testid="version-history-panel">
-        <CardHeader className="border-b border-[#E2E8F0]">
+        <CardHeader className="border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2">
-            <History className="h-4 w-4 text-[#0F2942]" />
+            <History className="h-4 w-4 text-[var(--primary)]" />
             <CardTitle>{copy.versionHistoryTitle}</CardTitle>
           </div>
           <CardDescription>{copy.versionHistorySubtitle}</CardDescription>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="divide-y divide-[#E2E8F0]">
+          <div className="divide-y divide-[var(--border-subtle)]">
             {profile.versions.map((ver) => {
               const isCurrent = ver.version === profile.version;
               const countryLabel =
@@ -864,29 +872,24 @@ export function ConfirmedProfileWorkspace({
                 <div
                   key={ver.version}
                   data-testid={`version-history-item-${ver.version}`}
-                  className="flex items-center justify-between gap-3 px-5 py-3.5 text-xs"
+                  className="flex items-center justify-between gap-3 px-5 py-3.5 type-caption"
                 >
                   <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2 font-semibold text-[#0F172A]">
+                    <div className="flex flex-wrap items-center gap-2 font-semibold text-[var(--text-primary)]">
                       <span className="font-mono tabular-nums">
                         {copy.versionLabel} {ver.version}
                       </span>
                       {isCurrent && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-[#0D9488]">
-                            {copy.currentVersionTag}
-                          </span>
-                        </>
+                        <StatusBadge status="verified" label={copy.currentVersionTag} showIcon={false} />
                       )}
                     </div>
-                    <div className="text-[11px] text-[#475569] truncate">
+                    <div className="text-[var(--text-secondary)] truncate">
                       {ver.companyName.status === 'answered'
                         ? ver.companyName.value
                         : copy.untitledCompany}{' '}
                       · {countryLabel}
                     </div>
-                    <div className="font-mono text-[11px] tabular-nums text-[#64748B]">
+                    <div className="font-mono tabular-nums text-[var(--text-muted)]">
                       {new Date(ver.confirmedAt).toLocaleString(
                         locale === 'ar' ? 'ar-EG' : 'en-US'
                       )}

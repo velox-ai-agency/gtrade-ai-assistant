@@ -1,5 +1,7 @@
 export type Locale = 'en' | 'ar';
 
+export const DEFAULT_COMPANY_ID = 'cmp-delta-horizon';
+
 export type CurrencyCode = 'USD' | 'EUR' | 'EGP';
 
 export type UnitOfMeasure = 'MT' | 'KG' | 'Carton' | 'Pallet' | 'Container_40HC';

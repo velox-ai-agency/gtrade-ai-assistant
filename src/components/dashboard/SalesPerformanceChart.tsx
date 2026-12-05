@@ -60,15 +60,15 @@ export function SalesPerformanceChart({
               data={chartData}
               margin={{ top: 8, right: 12, left: 4, bottom: 4 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
               <XAxis
                 dataKey="month"
-                tick={{ fontSize: 11, fill: '#64748B' }}
-                axisLine={{ stroke: '#E2E8F0' }}
+                tick={{ fontSize: 11, fill: 'var(--text-muted)' }}
+                axisLine={{ stroke: 'var(--border-subtle)' }}
                 tickLine={false}
               />
               <YAxis
-                tick={{ fontSize: 11, fill: '#64748B' }}
+                tick={{ fontSize: 11, fill: 'var(--text-muted)' }}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(val: number) =>
@@ -80,9 +80,10 @@ export function SalesPerformanceChart({
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#E2E8F0',
-                  borderRadius: '6px',
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                  borderRadius: '8px',
                   fontSize: '12px',
                 }}
                 formatter={(value, name) => {
@@ -96,29 +97,29 @@ export function SalesPerformanceChart({
                   return [formatCurrencyValue(usdApprox, currency), String(name)];
                 }}
               />
-              <Legend wrapperStyle={{ fontSize: '11px' }} />
+              <Legend wrapperStyle={{ fontSize: '12px', color: 'var(--text-secondary)' }} />
               <Bar
                 dataKey="procurementCost"
                 name={t.dashboard.charts.procurementSeries}
-                fill="#CBD5E1"
-                radius={[3, 3, 0, 0]}
+                fill="var(--border-strong)"
+                radius={[4, 4, 0, 0]}
                 barSize={22}
               />
               <Line
                 type="monotone"
                 dataKey="exportSales"
                 name={t.dashboard.charts.exportSalesSeries}
-                stroke="#0F2942"
-                strokeWidth={2.5}
-                dot={{ r: 3, fill: '#0F2942' }}
+                stroke="var(--text-primary)"
+                strokeWidth={2.25}
+                dot={{ r: 3, fill: 'var(--text-primary)' }}
               />
               <Line
                 type="monotone"
                 dataKey="grossProfit"
                 name={t.dashboard.charts.grossProfitSeries}
-                stroke="#0D9488"
-                strokeWidth={2.5}
-                dot={{ r: 3, fill: '#0D9488' }}
+                stroke="var(--primary)"
+                strokeWidth={2.25}
+                dot={{ r: 3, fill: 'var(--primary)' }}
               />
             </ComposedChart>
           </ResponsiveContainer>

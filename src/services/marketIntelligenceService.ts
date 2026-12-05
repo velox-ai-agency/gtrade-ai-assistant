@@ -1,3 +1,4 @@
+import { companyFetch } from './companyContext';
 import {
   INITIAL_AGRI_PROFILES,
   INITIAL_COMPETITOR_COUNTRIES,
@@ -549,7 +550,7 @@ export async function callBackendMarketIntelligence(input: {
   locale: 'en' | 'ar';
   contextSummary: string;
 }): Promise<BackendMarketAnalyzeResponse> {
-  const response = await fetch('/api/intelligence/market-analyze', {
+  const response = await companyFetch('/api/intelligence/market-analyze', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),

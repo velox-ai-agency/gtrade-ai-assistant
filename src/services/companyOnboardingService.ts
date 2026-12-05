@@ -1,3 +1,4 @@
+import { companyFetch, getActiveCompanyId } from './companyContext';
 import {
   BuyerInquiryRecord,
   CompanyOnboardingProfile,
@@ -23,7 +24,9 @@ export const ONBOARDING_QUESTION_STEPS: Exclude<OnboardingStepId, 'review'>[] = 
   'targetMarkets',
 ];
 
-const LOCAL_STORAGE_KEY = 'smart_ai_trader_company_profiles_v1';
+function getLocalStorageCacheKey(): string {
+  return `smart_ai_trader_company_profiles_v2_${getActiveCompanyId()}`;
+}
 
 const UNKNOWN_PHRASES = new Set([
   "i don't know yet",
@@ -81,7 +84,7 @@ export function readCachedCompanyProfiles(): CompanyProfilesStoreSnapshot {
     return { profiles: [], activeProfileId: null };
   }
   try {
-    const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
+    const raw = window.localStorage.getItem(getLocalStorageCacheKey());
     if (!raw) return { profiles: [], activeProfileId: null };
     const parsed = JSON.parse(raw) as Partial<CompanyProfilesStoreSnapshot>;
     const rawProfiles = Array.isArray(parsed.profiles) ? parsed.profiles : [];
@@ -131,14 +134,14 @@ export function writeCachedCompanyProfiles(
 ): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(snapshot));
+    window.localStorage.setItem(getLocalStorageCacheKey(), JSON.stringify(snapshot));
   } catch {
     // ignore quota errors
   }
 }
 
 export async function fetchCompanyProfilesSnapshot(): Promise<CompanyProfilesStoreSnapshot> {
-  const res = await fetch('/api/company-profiles');
+  const res = await companyFetch('/api/company-profiles');
   if (!res.ok) {
     throw new Error('Failed to load saved company profiles.');
   }
@@ -151,7 +154,7 @@ export async function startEmptyCompanyDraft(): Promise<{
   profile: CompanyOnboardingProfile;
   snapshot: CompanyProfilesStoreSnapshot;
 }> {
-  const res = await fetch('/api/company-profiles', {
+  const res = await companyFetch('/api/company-profiles', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
   });
@@ -184,7 +187,7 @@ export async function saveCompanyDraftProgress(
   profile: CompanyOnboardingProfile;
   snapshot: CompanyProfilesStoreSnapshot;
 }> {
-  const res = await fetch(`/api/company-profiles/${encodeURIComponent(profileId)}`, {
+  const res = await companyFetch(`/api/company-profiles/${encodeURIComponent(profileId)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
@@ -205,7 +208,7 @@ export async function confirmCompanyProfileById(profileId: string): Promise<{
   profile: CompanyOnboardingProfile;
   snapshot: CompanyProfilesStoreSnapshot;
 }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/company-profiles/${encodeURIComponent(profileId)}/confirm`,
     {
       method: 'POST',
@@ -227,7 +230,7 @@ export async function confirmCompanyProfileById(profileId: string): Promise<{
 export async function selectCompanyProfile(
   profileId: string
 ): Promise<CompanyProfilesStoreSnapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/company-profiles/${encodeURIComponent(profileId)}/select`,
     { method: 'POST' }
   );
@@ -242,7 +245,7 @@ export async function selectCompanyProfile(
 export async function deleteCompanyProfileById(
   profileId: string
 ): Promise<CompanyProfilesStoreSnapshot> {
-  const res = await fetch(`/api/company-profiles/${encodeURIComponent(profileId)}`, {
+  const res = await companyFetch(`/api/company-profiles/${encodeURIComponent(profileId)}`, {
     method: 'DELETE',
   });
   if (!res.ok) {
@@ -264,7 +267,7 @@ export function getConfirmedProfile(
 }
 
 export async function fetchBuyerInquiries(): Promise<BuyerInquiryRecord[]> {
-  const res = await fetch('/api/inquiries');
+  const res = await companyFetch('/api/inquiries');
   if (!res.ok) {
     throw new Error('Failed to load buyer inquiries.');
   }
@@ -307,7 +310,7 @@ export async function extractBuyerInquiryRequest(input: {
   dataScope?: DataClassificationMode;
 }): Promise<ExtractInquiryResponse> {
   const { parseHermesApiError } = await import('./hermesStatusService');
-  const res = await fetch('/api/inquiries/extract', {
+  const res = await companyFetch('/api/inquiries/extract', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -322,7 +325,7 @@ export async function extractBuyerInquiryRequest(input: {
 }
 
 export async function fetchSellableItemsRequest(): Promise<SellableItemRecord[]> {
-  const res = await fetch('/api/sellable-items');
+  const res = await companyFetch('/api/sellable-items');
   if (!res.ok) {
     throw new Error('Failed to load sellable items catalog.');
   }
@@ -337,7 +340,7 @@ export async function createSellableItemRequest(input: {
   size: string;
   packaging: string;
 }): Promise<{ item: SellableItemRecord; items: SellableItemRecord[] }> {
-  const res = await fetch('/api/sellable-items', {
+  const res = await companyFetch('/api/sellable-items', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -356,7 +359,7 @@ export async function loadTestSellableItemsRequest(): Promise<{
   addedCount: number;
   items: SellableItemRecord[];
 }> {
-  const res = await fetch('/api/sellable-items/load-test-data', {
+  const res = await companyFetch('/api/sellable-items/load-test-data', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
   });
@@ -373,7 +376,7 @@ export async function loadTestSellableItemsRequest(): Promise<{
 export async function deleteSellableItemRequest(
   itemId: string
 ): Promise<SellableItemRecord[]> {
-  const res = await fetch(`/api/sellable-items/${encodeURIComponent(itemId)}`, {
+  const res = await companyFetch(`/api/sellable-items/${encodeURIComponent(itemId)}`, {
     method: 'DELETE',
   });
   if (!res.ok) {
@@ -394,7 +397,7 @@ export async function explainItemPricingRequest(
   readiness: { blocked: boolean; missingInputs: string[] };
   runtimeKind: string;
 }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/inquiries/${encodeURIComponent(inquiryId)}/explain-item-pricing`,
     {
       method: 'POST',
@@ -421,7 +424,7 @@ export async function explainItemPricingRequest(
 export async function createBuyerInquiryRequest(
   input: BuyerInquiryCreatePayload
 ): Promise<{ inquiry: BuyerInquiryRecord; inquiries: BuyerInquiryRecord[] }> {
-  const res = await fetch('/api/inquiries', {
+  const res = await companyFetch('/api/inquiries', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -445,7 +448,7 @@ export async function updateBuyerInquiryRequest(
   inquiryId: string,
   patch: Partial<BuyerInquiryCreatePayload>
 ): Promise<{ inquiry: BuyerInquiryRecord; inquiries: BuyerInquiryRecord[] }> {
-  const res = await fetch(`/api/inquiries/${encodeURIComponent(inquiryId)}`, {
+  const res = await companyFetch(`/api/inquiries/${encodeURIComponent(inquiryId)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
@@ -468,7 +471,7 @@ export async function updateBuyerInquiryRequest(
 export async function deleteBuyerInquiryRequest(
   inquiryId: string
 ): Promise<BuyerInquiryRecord[]> {
-  const res = await fetch(`/api/inquiries/${encodeURIComponent(inquiryId)}`, {
+  const res = await companyFetch(`/api/inquiries/${encodeURIComponent(inquiryId)}`, {
     method: 'DELETE',
   });
   if (!res.ok) {
@@ -481,7 +484,7 @@ export async function deleteBuyerInquiryRequest(
 export async function computeInquiryPriceRequest(
   inquiryId: string
 ): Promise<{ inquiry: BuyerInquiryRecord }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/inquiries/${encodeURIComponent(inquiryId)}/compute-price`,
     { method: 'POST', headers: { 'Content-Type': 'application/json' } }
   );
@@ -511,7 +514,7 @@ export async function draftQuotationRequest(input: {
   isPartial?: boolean;
   partialNotice?: string;
 }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/inquiries/${encodeURIComponent(input.inquiryId)}/quotation/draft`,
     {
       method: 'POST',
@@ -554,7 +557,7 @@ export async function saveQuotationDraftRequest(
   draftText: string,
   options?: { source?: 'manual_edit' | 'assistant_proposal'; proposalId?: string }
 ): Promise<{ inquiry: BuyerInquiryRecord }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/inquiries/${encodeURIComponent(inquiryId)}/quotation/draft`,
     {
       method: 'PATCH',
@@ -576,7 +579,7 @@ export async function saveQuotationDraftRequest(
 export async function checkQuotationConsistencyRequest(
   inquiryId: string
 ): Promise<{ inquiry: BuyerInquiryRecord }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/inquiries/${encodeURIComponent(inquiryId)}/quotation/check-consistency`,
     { method: 'POST', headers: { 'Content-Type': 'application/json' } }
   );
@@ -590,7 +593,7 @@ export async function checkQuotationConsistencyRequest(
 export async function approveQuotationRequest(
   inquiryId: string
 ): Promise<{ inquiry: BuyerInquiryRecord }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/inquiries/${encodeURIComponent(inquiryId)}/quotation/approve`,
     { method: 'POST', headers: { 'Content-Type': 'application/json' } }
   );
@@ -604,7 +607,7 @@ export async function approveQuotationRequest(
 export async function createNewQuotationVersionRequest(
   inquiryId: string
 ): Promise<{ inquiry: BuyerInquiryRecord; newVersion: number }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/inquiries/${encodeURIComponent(inquiryId)}/quotation/new-version`,
     { method: 'POST', headers: { 'Content-Type': 'application/json' } }
   );
@@ -632,7 +635,7 @@ export async function saveStagedEditRequest(
   profile: CompanyOnboardingProfile;
   snapshot: CompanyProfilesStoreSnapshot;
 }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/company-profiles/${encodeURIComponent(profileId)}/staged-edit`,
     {
       method: 'PATCH',
@@ -656,7 +659,7 @@ export async function approveStagedEditRequest(profileId: string): Promise<{
   profile: CompanyOnboardingProfile;
   snapshot: CompanyProfilesStoreSnapshot;
 }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/company-profiles/${encodeURIComponent(profileId)}/staged-edit/approve`,
     { method: 'POST', headers: { 'Content-Type': 'application/json' } }
   );
@@ -676,7 +679,7 @@ export async function cancelStagedEditRequest(profileId: string): Promise<{
   profile: CompanyOnboardingProfile;
   snapshot: CompanyProfilesStoreSnapshot;
 }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/company-profiles/${encodeURIComponent(profileId)}/staged-edit`,
     { method: 'DELETE' }
   );

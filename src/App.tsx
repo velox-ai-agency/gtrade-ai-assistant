@@ -81,6 +81,7 @@ import {
   readCachedCompanyProfiles,
   saveCompanyDraftProgress,
   SaveCompanyDraftPatch,
+  saveQuotationDraftRequest,
   saveStagedEditRequest,
   selectCompanyProfile,
   StagedEditPatchPayload,
@@ -120,6 +121,10 @@ import {
   ProductCatalogState,
 } from './services/productCatalogService';
 import {
+  companyFetch,
+  setActiveCompanyContext,
+} from './services/companyContext';
+import {
   DiscoveredBuyerCandidateItem,
   fetchHermesStatus,
   saveCustomLeadRequest,
@@ -137,6 +142,7 @@ import {
   NotificationItem,
 } from './types/domain';
 import {
+  AssistantProposal,
   DataClassificationMode,
   HermesStatusPayload,
   ScopedRecordRef,
@@ -164,14 +170,24 @@ export default function App() {
   const companies = listCompanies();
 
   const [locale, setLocale] = useState<Locale>('en');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem('smart_ai_trader_theme');
+      if (saved === 'dark' || saved === 'light') return saved;
+    }
+    return 'light';
+  });
   const [activeModuleId, setActiveModuleId] = useState<ModuleId>(() =>
     resolveInitialModuleId()
   );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [assistantOpen, setAssistantOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
-  );
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [pendingAssistantAction, setPendingAssistantAction] = useState<{
+    prompt: string;
+    nonce: number;
+  } | null>(null);
+  const [focusedInquiryId, setFocusedInquiryId] = useState<string | null>(null);
   const [hermesStatus, setHermesStatus] = useState<HermesStatusPayload | null>(
     null
   );
@@ -234,10 +250,14 @@ export default function App() {
 
   // Lead Generation & Buyer Due Diligence State
   const [leadState, setLeadState] = useState<LeadIntelligenceState>(() =>
-    createInitialLeadIntelligenceState()
+    createInitialLeadIntelligenceState(companies[0].id)
   );
-  const [selectedLeadId, setSelectedLeadId] = useState<string>('lead-001');
-  const [selectedCaseId, setSelectedCaseId] = useState<string>('dd-001');
+  const [selectedLeadId, setSelectedLeadId] = useState<string>(
+    () => createInitialLeadIntelligenceState(companies[0].id).leads[0]?.id ?? ''
+  );
+  const [selectedCaseId, setSelectedCaseId] = useState<string>(
+    () => createInitialLeadIntelligenceState(companies[0].id).cases[0]?.id ?? ''
+  );
   const [discoveryPreset, setDiscoveryPreset] = useState<{
     country?: string;
     product?: string;
@@ -246,10 +266,14 @@ export default function App() {
 
   // Product Catalog & Agricultural Product Intelligence State
   const [productState, setProductState] = useState<ProductCatalogState>(() =>
-    createInitialProductCatalogState()
+    createInitialProductCatalogState(companies[0].id)
   );
-  const [selectedProductId, setSelectedProductId] = useState<string>('prod-orange');
-  const [selectedSpecId, setSelectedSpecId] = useState<string>('spec-orange-uk');
+  const [selectedProductId, setSelectedProductId] = useState<string>(
+    () => createInitialProductCatalogState(companies[0].id).products[0]?.id ?? ''
+  );
+  const [selectedSpecId, setSelectedSpecId] = useState<string>(
+    () => createInitialProductCatalogState(companies[0].id).specifications[0]?.id ?? ''
+  );
 
   // Markets, Countries & International Trade Intelligence State
   const [marketState, setMarketState] = useState<MarketIntelligenceState>(() =>
@@ -270,13 +294,133 @@ export default function App() {
     companies.find((c) => c.id === activeCompanyId) ?? companies[0];
   const branches = listOrgUnitsForCompany(activeCompany.id);
 
+  // Synchronously propagate active company & branch context before child effects execute
+  setActiveCompanyContext(activeCompany.id, activeBranchId);
+
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
   }, [locale]);
 
   useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('smart_ai_trader_theme', theme);
+    }
+  }, [theme]);
+
+  const triggerAssistantAction = (prompt: string) => {
+    setAssistantOpen(true);
+    setPendingAssistantAction({ prompt, nonce: Date.now() });
+  };
+
+  const handleApplyEditedProposal = async (
+    proposal: AssistantProposal,
+    editedValue: string
+  ) => {
+    if (proposal.recordType !== 'buyer_inquiry') {
+      return;
+    }
+    const existing = buyerInquiries.find((i) => i.id === proposal.recordId);
+    if (!existing) return;
+
+    const patch: Partial<BuyerInquiryCreatePayload> = {};
+    if (proposal.field === 'quantityValue') {
+      const parsed = Number(editedValue.replace(/,/g, '').trim());
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        throw new Error('Quantity must be a positive number.');
+      }
+      patch.quantityValue = parsed;
+    } else if (proposal.field === 'incoterm') {
+      patch.incoterm = editedValue.trim().toUpperCase();
+    } else if (proposal.field === 'destinationCountry') {
+      patch.destinationCountry = editedValue.trim();
+    } else if (proposal.field === 'quantityUnit') {
+      patch.quantityUnit = editedValue.trim();
+    } else if (proposal.field === 'notes') {
+      patch.notes = editedValue.trim();
+    } else if (proposal.field === 'specialRequirements') {
+      patch.specialRequirements = editedValue.trim();
+    } else if (proposal.field === 'quotationDraftText') {
+      const res = await saveQuotationDraftRequest(existing.id, editedValue, {
+        source: 'assistant_proposal',
+        proposalId: proposal.id,
+      });
+      setBuyerInquiries((prev) =>
+        prev.map((item) => (item.id === res.inquiry.id ? res.inquiry : item))
+      );
+      return;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      const res = await updateBuyerInquiryRequest(existing.id, patch);
+      setBuyerInquiries(res.inquiries);
+    }
+  };
+
+  const handleAcceptReplySuggestion = async (
+    scope: ScopedRecordRef,
+    finalText: string
+  ) => {
+    if (
+      scope.recordType !== 'buyer_inquiry' ||
+      !scope.recordId ||
+      scope.recordId === 'new-inquiry' ||
+      scope.recordId === 'draft-new'
+    ) {
+      return;
+    }
+    const existing = buyerInquiries.find((i) => i.id === scope.recordId);
+    if (!existing || existing.status === 'approved') return;
+
+    try {
+      const res = await saveQuotationDraftRequest(existing.id, finalText, {
+        source: 'assistant_proposal',
+      });
+      setBuyerInquiries((prev) =>
+        prev.map((item) => (item.id === res.inquiry.id ? res.inquiry : item))
+      );
+    } catch {
+      // Fallback: attach as inquiry note if quotation pricing is not unlocked yet
+      const res = await updateBuyerInquiryRequest(existing.id, {
+        notes: existing.notes
+          ? `${existing.notes}\n\n[Approved Reply Draft]\n${finalText}`
+          : `[Approved Reply Draft]\n${finalText}`,
+      });
+      setBuyerInquiries(res.inquiries);
+    }
+  };
+
+  // Reload all company-scoped stores and reset local states whenever activeCompany.id changes
+  useEffect(() => {
     let cancelled = false;
+    setActiveCompanyContext(activeCompany.id, activeBranchId);
+
+    const scopedInitialLeads = createInitialLeadIntelligenceState(activeCompany.id);
+    const scopedInitialProducts = createInitialProductCatalogState(activeCompany.id);
+
+    setModuleScopes({});
+    setDiscoveryPreset(null);
+    setLeadState(scopedInitialLeads);
+    setSelectedLeadId(scopedInitialLeads.leads[0]?.id ?? '');
+    setSelectedCaseId(scopedInitialLeads.cases[0]?.id ?? '');
+    setProductState(scopedInitialProducts);
+    setSelectedProductId(scopedInitialProducts.products[0]?.id ?? '');
+    setSelectedSpecId(scopedInitialProducts.specifications[0]?.id ?? '');
+    setMarketState(createInitialMarketIntelligenceState());
+    setSelectedCountryId('cty-nl');
+
+    setCompanyProfilesSnapshot(readCachedCompanyProfiles());
+    setOnboardingLoading(true);
+    setOnboardingError(null);
+    setBuyerInquiries([]);
+    setInquiriesLoading(true);
+
     fetchCompanyProfilesSnapshot()
       .then((snapshot) => {
         if (!cancelled) {
@@ -306,7 +450,7 @@ export default function App() {
         if (!cancelled) setInquiriesLoading(false);
       });
 
-    fetch('/api/products/custom')
+    companyFetch('/api/products/custom')
       .then((r) => (r.ok ? r.json() : { products: [] }))
       .then((data: { products?: Product[] }) => {
         if (!cancelled && Array.isArray(data.products) && data.products.length > 0) {
@@ -319,11 +463,12 @@ export default function App() {
               products: [...fresh, ...prev.products],
             };
           });
+          setSelectedProductId((prevId) => prevId || data.products![0].id);
         }
       })
       .catch(() => undefined);
 
-    fetch('/api/leads/custom')
+    companyFetch('/api/leads/custom')
       .then((r) => (r.ok ? r.json() : { companies: [], leads: [], activities: [] }))
       .then(
         (data: {
@@ -355,10 +500,22 @@ export default function App() {
               activities: [...freshActs, ...prev.activities],
             };
           });
+          if (customLeads.length > 0) {
+            setSelectedLeadId((prevId) => prevId || customLeads[0].id);
+          }
         }
       )
       .catch(() => undefined);
 
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCompany.id]);
+
+  // Load AI runtime status once on mount
+  useEffect(() => {
+    let cancelled = false;
     fetchHermesStatus()
       .then((statusPayload) => {
         if (!cancelled) setHermesStatus(statusPayload);
@@ -655,6 +812,7 @@ export default function App() {
 
   const handleChangeCompany = (nextCompanyId: string) => {
     const nextComp = companies.find((c) => c.id === nextCompanyId);
+    setActiveCompanyContext(nextCompanyId, null);
     setActiveCompanyId(nextCompanyId);
     setActiveBranchId(null);
     if (nextComp) {
@@ -937,7 +1095,10 @@ export default function App() {
             payload={dashboardPayload}
             loading={loading}
             error={error}
+            activeCompanyId={activeCompany.id}
             activeCompanyProfile={activeCompanyProfile}
+            buyerInquiries={buyerInquiries}
+            leadState={syncedLeadState}
             onStartCompanyProfile={handleStartEmptyCompanyDraft}
             onChangeTimeframe={setTimeframe}
             onChangeFulfillmentFilter={setFulfillmentFilter}
@@ -947,6 +1108,25 @@ export default function App() {
             }}
             onRetry={loadDashboard}
             onNavigateModule={handleSelectModule}
+            onOpenInquiry={(inquiryId) => {
+              setFocusedInquiryId(inquiryId);
+              navigateToModule('sales_export_orders');
+            }}
+            onOpenDueDiligenceCase={(caseId) => {
+              setSelectedCaseId(caseId);
+              navigateToModule('lg_due_diligence');
+            }}
+            onStartDueDiligenceForLead={(leadId) => {
+              handleStartDueDiligence(leadId);
+            }}
+            onOpenAssistantOnRecord={(moduleId, scope) => {
+              updateModuleScope(moduleId, scope);
+              if (moduleId === 'sales_export_orders' && scope.recordId) {
+                setFocusedInquiryId(scope.recordId);
+              }
+              navigateToModule(moduleId);
+              setAssistantOpen(true);
+            }}
           />
         );
 
@@ -1065,6 +1245,8 @@ export default function App() {
             onSelectLeadId={setSelectedLeadId}
             onNavigate={handleSelectModule}
             onStartDueDiligence={handleStartDueDiligence}
+            onScopeChange={(scope) => updateModuleScope('lg_buyer_profile', scope)}
+            onTriggerAssistantAction={triggerAssistantAction}
           />
         );
 
@@ -1142,6 +1324,8 @@ export default function App() {
               setSelectedCaseId(caseId);
               setActiveModuleId('lg_reports');
             }}
+            onScopeChange={(scope) => updateModuleScope('lg_due_diligence', scope)}
+            onTriggerAssistantAction={triggerAssistantAction}
           />
         );
 
@@ -2038,9 +2222,11 @@ export default function App() {
             saving={inquiriesSaving}
             hermesStatus={hermesStatus}
             dataScope={dataScope}
+            initialFocusInquiryId={focusedInquiryId}
             onScopeChange={(scope) =>
               updateModuleScope('sales_export_orders', scope)
             }
+            onTriggerAssistantAction={triggerAssistantAction}
             onNavigateModule={handleSelectModule}
             onCreateInquiry={handleCreateBuyerInquiry}
             onUpdateInquiry={handleUpdateBuyerInquiry}
@@ -2264,6 +2450,10 @@ export default function App() {
   };
 
   const activeModuleTitle = getTranslations(locale).modules[activeModuleId].title;
+  const fallbackDueDiligenceCase =
+    leadState.cases.find((c) => c.id === selectedCaseId) ?? leadState.cases[0];
+  const fallbackSelectedLead =
+    leadState.leads.find((l) => l.id === selectedLeadId) ?? leadState.leads[0];
   const activeScope: ScopedRecordRef =
     moduleScopes[activeModuleId] ??
     (activeModuleId === 'company_settings'
@@ -2298,17 +2488,66 @@ export default function App() {
                 (p) => p.status === 'confirmed'
               )?.id ?? null,
           }
-        : {
-            recordType: 'workspace',
-            recordId: activeModuleId,
-            taskType: 'workspace_assist',
-            screenName: activeModuleTitle,
-            label: activeModuleTitle,
-          });
+        : activeModuleId === 'lg_due_diligence' ||
+            activeModuleId === 'buyer_due_diligence'
+          ? (() => {
+              const fallbackDdCompany = fallbackDueDiligenceCase
+                ? leadState.companies.find(
+                    (c) => c.id === fallbackDueDiligenceCase.buyerCompanyId
+                  )?.legalName ??
+                  leadState.leads.find(
+                    (l) => l.id === fallbackDueDiligenceCase.leadId
+                  )?.companyName ??
+                  fallbackDueDiligenceCase.caseNumber
+                : '';
+              return {
+                recordType: 'workspace' as const,
+                recordId: fallbackDueDiligenceCase?.id ?? 'dd-workspace',
+                taskType: 'workspace_assist' as const,
+                screenName: activeModuleTitle,
+                label: fallbackDueDiligenceCase
+                  ? `${fallbackDueDiligenceCase.caseNumber} · ${fallbackDdCompany}`
+                  : activeModuleTitle,
+                openDraftSnapshot: fallbackDueDiligenceCase
+                  ? {
+                      caseNumber: fallbackDueDiligenceCase.caseNumber,
+                      companyName: fallbackDdCompany,
+                      overallRiskLevel:
+                        fallbackDueDiligenceCase.riskAssessment.overallRiskLevel,
+                      status: fallbackDueDiligenceCase.status,
+                    }
+                  : null,
+              };
+            })()
+          : activeModuleId === 'lg_buyer_profile' && fallbackSelectedLead
+            ? {
+                recordType: 'workspace',
+                recordId: fallbackSelectedLead.id,
+                taskType: 'workspace_assist',
+                screenName: activeModuleTitle,
+                label: `${fallbackSelectedLead.leadCode} · ${fallbackSelectedLead.companyName}`,
+                openDraftSnapshot: {
+                  leadCode: fallbackSelectedLead.leadCode,
+                  companyName: fallbackSelectedLead.companyName,
+                  country: fallbackSelectedLead.country,
+                  riskLevel: fallbackSelectedLead.riskLevel,
+                },
+              }
+            : {
+                recordType: 'workspace',
+                recordId: activeModuleId,
+                taskType: 'workspace_assist',
+                screenName: activeModuleTitle,
+                label: activeModuleTitle,
+              });
 
   return (
     <AppShell
       locale={locale}
+      theme={theme}
+      onToggleTheme={() =>
+        setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+      }
       activeModuleId={activeModuleId}
       sidebarCollapsed={sidebarCollapsed}
       mobileMenuOpen={mobileMenuOpen}
@@ -2325,11 +2564,14 @@ export default function App() {
       hermesChecking={hermesChecking}
       hermesVerifyingControls={hermesVerifyingControls}
       dataScope={dataScope}
+      pendingAssistantAction={pendingAssistantAction}
       onToggleAssistant={() => setAssistantOpen((v) => !v)}
       onCloseAssistant={() => setAssistantOpen(false)}
       onRefreshHermesStatus={handleRefreshHermesStatus}
       onVerifyHermesControls={handleVerifyHermesControls}
       onChangeDataScope={setDataScope}
+      onApplyEditedProposal={handleApplyEditedProposal}
+      onAcceptReplySuggestion={handleAcceptReplySuggestion}
       onProposalApplied={(payload) => {
         if (payload.updatedInquiry) {
           const updated = payload.updatedInquiry;
@@ -2411,7 +2653,7 @@ export default function App() {
         setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
       }
     >
-      {renderModuleContent()}
+      <div key={activeCompany.id}>{renderModuleContent()}</div>
     </AppShell>
   );
 }

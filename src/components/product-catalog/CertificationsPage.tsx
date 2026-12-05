@@ -2,6 +2,7 @@ import { FileBadge, Plus, X } from 'lucide-react';
 import * as React from 'react';
 import { useMemo, useState } from 'react';
 import { getTranslations } from '../../i18n';
+import { getActiveCompanyId } from '../../services/companyContext';
 import { formatDateLabel } from '../../lib/utils';
 import { ProductCatalogState } from '../../services/productCatalogService';
 import { Locale } from '../../types/domain';
@@ -61,8 +62,8 @@ export function CertificationsPage({
 
     onAddCertification({
       id: `cert-${Date.now()}`,
-      tenantId: 'tenant-nile-delta',
-      erpCompanyId: 'comp-egypt-hq',
+      tenantId: 'ten-001',
+      erpCompanyId: getActiveCompanyId(),
       certificationTypeId: cType.id,
       certificationName: cType.name,
       issuingOrganization: cType.issuingOrganization,

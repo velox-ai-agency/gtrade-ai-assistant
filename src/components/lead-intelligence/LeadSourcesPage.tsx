@@ -1,4 +1,4 @@
-import { CheckCircle2, PlusCircle, Unplug } from 'lucide-react';
+import { PlusCircle } from 'lucide-react';
 import { useState } from 'react';
 import { getTranslations } from '../../i18n';
 import { formatDateLabel } from '../../lib/utils';
@@ -8,16 +8,11 @@ import { LeadSource } from '../../types/leadIntelligence';
 import { ModuleId } from '../../types/navigation';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { DataTable, DataTableColumn } from '../ui/data-table';
+import { FormField } from '../ui/form-field';
 import { Input } from '../ui/input';
 import { Select } from '../ui/select';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '../ui/table';
+import { StatusBadge } from '../ui/status-badge';
 import { LeadModuleShell } from './LeadModuleShell';
 
 interface LeadSourcesPageProps {
@@ -44,9 +39,14 @@ export function LeadSourcesPage({
   const [statusNote, setStatusNote] = useState(
     'Manual upload / offline batch source in demonstration workspace.'
   );
+  const [nameError, setNameError] = useState<string | null>(null);
 
   const handleAdd = () => {
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      setNameError('Source name is required.');
+      return;
+    }
+    setNameError(null);
     onAddLeadSource({
       name: name.trim(),
       sourceType,
@@ -54,6 +54,57 @@ export function LeadSourcesPage({
     });
     setName('');
   };
+
+  const columns: DataTableColumn<LeadSource>[] = [
+    {
+      id: 'name',
+      header: 'Source Name',
+      render: (src) => (
+        <div>
+          <div className="font-semibold text-[var(--text-primary)]">{src.name}</div>
+          <div className="type-caption text-[var(--text-muted)]">{src.statusNote}</div>
+        </div>
+      ),
+    },
+    {
+      id: 'type',
+      header: 'Type',
+      render: (src) => (
+        <span className="type-caption text-[var(--text-secondary)]">
+          {src.sourceType.replace(/_/g, ' ')}
+        </span>
+      ),
+    },
+    {
+      id: 'status',
+      header: 'Connector Status',
+      render: (src) =>
+        src.integrationConnected ? (
+          <StatusBadge status="verified" label="Manual Desk Active" />
+        ) : (
+          <StatusBadge status="review" label="Disconnected" />
+        ),
+    },
+    {
+      id: 'leads',
+      header: 'Leads',
+      align: 'end',
+      render: (src) => (
+        <span className="font-mono type-caption font-semibold tabular-nums text-[var(--text-primary)]">
+          {src.leadsCount}
+        </span>
+      ),
+    },
+    {
+      id: 'sync',
+      header: 'Last Sync',
+      render: (src) => (
+        <span className="font-mono type-caption tabular-nums text-[var(--text-muted)]">
+          {src.lastSyncAt ? formatDateLabel(src.lastSyncAt, locale) : 'Never synced'}
+        </span>
+      ),
+    },
+  ];
 
   return (
     <LeadModuleShell
@@ -78,49 +129,11 @@ export function LeadSourcesPage({
             </CardDescription>
           </CardHeader>
           <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Source Name</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Connector Status</TableHead>
-                  <TableHead className="text-end">Leads</TableHead>
-                  <TableHead>Last Sync</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {state.sources.map((src) => (
-                  <TableRow key={src.id}>
-                    <TableCell>
-                      <div className="font-semibold text-[#0F172A]">{src.name}</div>
-                      <div className="text-[11px] text-[#64748B]">{src.statusNote}</div>
-                    </TableCell>
-                    <TableCell className="text-xs text-[#334155]">
-                      {src.sourceType.replace(/_/g, ' ')}
-                    </TableCell>
-                    <TableCell>
-                      {src.integrationConnected ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-[#059669]">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          <span>Manual Desk Active</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-[#B45309]">
-                          <Unplug className="h-3.5 w-3.5" />
-                          <span>Disconnected</span>
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-end font-mono text-xs font-semibold tabular-nums">
-                      {src.leadsCount}
-                    </TableCell>
-                    <TableCell className="font-mono text-[11px] text-[#64748B] tabular-nums">
-                      {src.lastSyncAt ? formatDateLabel(src.lastSyncAt, locale) : 'Never synced'}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable
+              data={state.sources}
+              columns={columns}
+              getRowKey={(src) => src.id}
+            />
           </CardContent>
         </Card>
 
@@ -130,33 +143,47 @@ export function LeadSourcesPage({
               {locale === 'ar' ? 'تسجيل مصدر عملاء جديد' : 'Register New Lead Source'}
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 space-y-3 text-xs">
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Gulfood 2027 Buyer Roster"
-            />
-            <Select
-              className="w-full"
-              value={sourceType}
-              onChange={(e) =>
-                setSourceType(e.target.value as LeadSource['sourceType'])
-              }
+          <CardContent className="space-y-3">
+            <FormField
+              id="lead-source-name"
+              label="Source Name"
+              required
+              error={nameError}
             >
-              <option value="exhibition">Exhibition / Trade Fair</option>
-              <option value="manual_entry">Manual Entry</option>
-              <option value="trade_directory">Trade Directory (API)</option>
-              <option value="customs_feed">Customs Feed (API)</option>
-              <option value="inbound_inquiry">Inbound Inquiry</option>
-              <option value="hermes_discovery">Automated Discovery (Backend API)</option>
-            </Select>
-            <Input
-              value={statusNote}
-              onChange={(e) => setStatusNote(e.target.value)}
-              placeholder="Source description / connector note"
-            />
-            <Button variant="default" size="sm" className="w-full" onClick={handleAdd}>
-              <PlusCircle className="h-3.5 w-3.5" />
+              <Input
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (nameError) setNameError(null);
+                }}
+                placeholder="e.g. Gulfood 2027 Buyer Roster"
+              />
+            </FormField>
+            <FormField id="lead-source-type" label="Channel Type">
+              <Select
+                className="w-full"
+                value={sourceType}
+                onChange={(e) =>
+                  setSourceType(e.target.value as LeadSource['sourceType'])
+                }
+              >
+                <option value="exhibition">Exhibition / Trade Fair</option>
+                <option value="manual_entry">Manual Entry</option>
+                <option value="trade_directory">Trade Directory (API)</option>
+                <option value="customs_feed">Customs Feed (API)</option>
+                <option value="inbound_inquiry">Inbound Inquiry</option>
+                <option value="hermes_discovery">Automated Discovery (Backend API)</option>
+              </Select>
+            </FormField>
+            <FormField id="lead-source-note" label="Status / Connector Note">
+              <Input
+                value={statusNote}
+                onChange={(e) => setStatusNote(e.target.value)}
+                placeholder="Source description / connector note"
+              />
+            </FormField>
+            <Button variant="primary" size="sm" className="w-full" onClick={handleAdd}>
+              <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{locale === 'ar' ? 'إضافة المصدر' : 'Register Lead Source'}</span>
             </Button>
           </CardContent>

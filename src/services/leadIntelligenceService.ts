@@ -51,16 +51,34 @@ export interface LeadIntelligenceState {
   savedFilters: SavedLeadFilter[];
 }
 
-export function createInitialLeadIntelligenceState(): LeadIntelligenceState {
+export function createInitialLeadIntelligenceState(
+  companyId = 'cmp-delta-horizon'
+): LeadIntelligenceState {
+  const scopedCompanies = INITIAL_BUYER_COMPANIES.filter(
+    (c) => c.erpCompanyId === companyId
+  );
+  const scopedLeads = INITIAL_LEADS.filter(
+    (l) => l.erpCompanyId === companyId
+  );
+  const scopedCases = INITIAL_DD_CASES.filter(
+    (c) => c.erpCompanyId === companyId
+  );
+  const scopedActivities = INITIAL_RESEARCH_ACTIVITIES.filter(
+    (a) => a.erpCompanyId === companyId
+  );
+  const scopedFollowUps = INITIAL_FOLLOW_UPS.filter(
+    (f) => f.erpCompanyId === companyId
+  );
+
   return {
-    leads: INITIAL_LEADS,
-    companies: INITIAL_BUYER_COMPANIES,
-    cases: INITIAL_DD_CASES,
+    leads: scopedLeads,
+    companies: scopedCompanies,
+    cases: scopedCases,
     sources: INITIAL_LEAD_SOURCES,
-    activities: INITIAL_RESEARCH_ACTIVITIES,
-    followUps: INITIAL_FOLLOW_UPS,
+    activities: scopedActivities,
+    followUps: scopedFollowUps,
     settings: INITIAL_RESEARCH_SETTINGS,
-    savedFilters: INITIAL_SAVED_FILTERS,
+    savedFilters: [...INITIAL_SAVED_FILTERS],
   };
 }
 

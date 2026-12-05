@@ -181,9 +181,51 @@ export async function writePersistedSettingsFile(
   await fs.rename(tempPath, SETTINGS_PATH);
 }
 
+let cachedEnvProbe: { url: string; reachable: boolean; checkedAt: number } | null = null;
+
+async function isEnvHermesGatewayReachable(rawUrl: string): Promise<boolean> {
+  const url = rawUrl.trim().replace(/\/+$/, '');
+  if (!url) return false;
+  const now = Date.now();
+  if (
+    cachedEnvProbe &&
+    cachedEnvProbe.url === url &&
+    now - cachedEnvProbe.checkedAt < 15000
+  ) {
+    return cachedEnvProbe.reachable;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 700);
+  let reachable = false;
+  try {
+    const res = await fetch(`${url}/health`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    reachable = res.status > 0;
+  } catch {
+    reachable = false;
+  } finally {
+    clearTimeout(timer);
+  }
+  cachedEnvProbe = { url, reachable, checkedAt: now };
+  return reachable;
+}
+
 export async function getSystemRuntimeSettingsPayload(): Promise<SystemRuntimeSettingsPayload> {
   const persisted = await readPersistedSettingsFile();
   const secretsReadiness = readServerSecretsReadiness();
+
+  const apiServerEnabled = process.env.API_SERVER_ENABLED !== 'false';
+  const envHermesUrl = apiServerEnabled
+    ? (
+        process.env.HERMES_BASE_URL ||
+        process.env.API_SERVER_URL ||
+        process.env.HERMES_API_URL ||
+        ''
+      ).trim()
+    : '';
 
   let mode: AppEnvironmentMode = DEFAULT_SETTINGS.mode;
   let sourceOfMode: EffectiveRuntimeSummary['sourceOfMode'] = 'demo_default';
@@ -192,9 +234,14 @@ export async function getSystemRuntimeSettingsPayload(): Promise<SystemRuntimeSe
     mode = persisted.mode;
     sourceOfMode = 'persisted_settings';
   } else if (secretsReadiness.hasHermesEnvUrl) {
-    // Preserve automated HERMES_BASE_URL test harness expectations when no explicit settings file pins demo mode
-    mode = 'live';
-    sourceOfMode = 'env_hermes_default';
+    const useHermesDefault =
+      !secretsReadiness.hasGeminiApiKey ||
+      (await isEnvHermesGatewayReachable(envHermesUrl));
+    if (useHermesDefault) {
+      // Preserve automated HERMES_BASE_URL test harness expectations when no explicit settings file pins demo mode
+      mode = 'live';
+      sourceOfMode = 'env_hermes_default';
+    }
   }
 
   const liveProvider: LiveAiProvider =

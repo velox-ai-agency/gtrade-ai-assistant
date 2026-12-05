@@ -1,6 +1,7 @@
 import { CheckCircle2, Cpu, Database, SlidersHorizontal, Unplug } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { getTranslations } from '../../i18n';
+import { companyFetch } from '../../services/companyContext';
 import { MarketIntelligenceState } from '../../services/marketIntelligenceService';
 import { Locale } from '../../types/domain';
 import { MarketSettingsState } from '../../types/marketIntelligence';
@@ -90,8 +91,8 @@ export function MarketSettingsPage({
   useEffect(() => {
     let active = true;
     Promise.all([
-      fetch('/api/health').then((r) => r.json()).catch(() => null),
-      fetch('/api/intelligence/skills').then((r) => r.json()).catch(() => null),
+      companyFetch('/api/health').then((r) => r.json()).catch(() => null),
+      companyFetch('/api/intelligence/skills').then((r) => r.json()).catch(() => null),
     ]).then(([health, skills]) => {
       if (!active) return;
       setBackendStatus({

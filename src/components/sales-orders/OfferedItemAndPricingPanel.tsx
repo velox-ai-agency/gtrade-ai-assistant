@@ -22,7 +22,10 @@ import {
 import { Locale } from '../../types/domain';
 import { DataClassificationMode } from '../../types/hermes';
 import { Button } from '../ui/button';
+import { FormField } from '../ui/form-field';
 import { Input } from '../ui/input';
+import { Select } from '../ui/select';
+import { StatusBadge } from '../ui/status-badge';
 
 interface OfferedItemAndPricingPanelProps {
   locale: Locale;
@@ -106,7 +109,6 @@ export function OfferedItemAndPricingPanel({
   const copy = t.salesInquiries;
   const isApproved = inquiry.status === 'approved';
 
-  // Inline item creation form (starts blank; never pre-filled without user intent)
   const [newProduct, setNewProduct] = useState('');
   const [newVariety, setNewVariety] = useState('');
   const [newGrade, setNewGrade] = useState('');
@@ -116,14 +118,12 @@ export function OfferedItemAndPricingPanel({
   const [creatingItem, setCreatingItem] = useState(false);
   const [loadingFixtures, setLoadingFixtures] = useState(false);
 
-  // User-supplied Incoterm coverage & cost inputs
   const [draftPricing, setDraftPricing] = useState<IncotermPricingInputs>(
     inquiry.pricingInputs
   );
   const [pricingError, setPricingError] = useState<string | null>(null);
   const [pricingSavedNotice, setPricingSavedNotice] = useState(false);
 
-  // AI Explanation state (subject to backend numeric verification guard)
   const [explaining, setExplaining] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
   const [explainResult, setExplainResult] = useState<{
@@ -348,13 +348,13 @@ export function OfferedItemAndPricingPanel({
   return (
     <div
       data-testid={`offered-item-panel-${inquiry.inquiryCode}`}
-      className="space-y-4 rounded-md border border-[#CBD5E1] bg-white p-4"
+      className="space-y-4 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
     >
-      {/* Header + Explicit Load Test Data Button */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
+      {/* Header + Load Test Data */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
         <div className="flex items-center gap-2">
-          <Package className="h-4 w-4 text-[#0F2942]" />
-          <h4 className="text-xs font-bold text-[#0F172A]">
+          <Package className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+          <h4 className="type-caption font-semibold text-[var(--text-primary)]">
             {copy.offeredItemSectionTitle}
           </h4>
         </div>
@@ -363,13 +363,12 @@ export function OfferedItemAndPricingPanel({
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="ghost"
             disabled={loadingFixtures || saving}
             onClick={handleLoadFixtures}
             data-testid={`load-test-items-btn-${inquiry.inquiryCode}`}
-            className="h-7 px-2.5 text-[11px]"
           >
-            <FlaskConical className="h-3 w-3 text-[#0D9488]" />
+            <FlaskConical className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
             <span>
               {loadingFixtures ? copy.loadingTestDataButton : copy.loadTestDataButton}
             </span>
@@ -378,14 +377,14 @@ export function OfferedItemAndPricingPanel({
       </div>
 
       {/* Currently Chosen Offered Item Summary */}
-      <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+      <div className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="text-[11px] font-semibold text-[#64748B]">
+            <div className="type-caption text-[var(--text-muted)]">
               {copy.chosenItemLabel}
             </div>
             {inquiry.offeredItem ? (
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-bold text-[#0F172A]">
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-[14px] font-semibold text-[var(--text-primary)]">
                 <span>
                   {[
                     inquiry.offeredItem.product,
@@ -398,13 +397,11 @@ export function OfferedItemAndPricingPanel({
                     .join(' / ')}
                 </span>
                 {inquiry.offeredItem.isTestData && (
-                  <span className="rounded border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-bold text-[#92400E]">
-                    {copy.testDataBadge}
-                  </span>
+                  <StatusBadge status="review" label={copy.testDataBadge} showIcon={false} />
                 )}
               </div>
             ) : (
-              <div className="mt-1 text-xs font-medium text-[#64748B]">
+              <div className="mt-1 type-caption text-[var(--text-muted)]">
                 {copy.noChosenItemLabel}
               </div>
             )}
@@ -417,7 +414,6 @@ export function OfferedItemAndPricingPanel({
               variant="ghost"
               disabled={saving}
               onClick={() => void onSelectOfferedItem(null)}
-              className="h-7 px-2.5 text-[11px]"
             >
               {copy.clearItemButton}
             </Button>
@@ -425,19 +421,19 @@ export function OfferedItemAndPricingPanel({
         </div>
       </div>
 
-      {/* US-2.2b Mismatch Alert (never auto-changes chosen item) */}
+      {/* Mismatch Alert */}
       {mismatches.length > 0 && (
         <div
           role="alert"
           data-testid={`item-mismatch-alert-${inquiry.inquiryCode}`}
-          className="rounded-md border border-[#FCD34D] bg-[#FFFBEB] p-3 text-xs text-[#92400E]"
+          className="rounded-[var(--radius-base)] border border-[var(--status-review-border)] bg-[var(--status-review-bg)] p-3 type-caption text-[var(--status-review-fg)]"
         >
-          <div className="flex items-center gap-2 font-bold">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-[#D97706]" />
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{copy.mismatchWarningTitle}</span>
           </div>
-          <p className="mt-1 text-[11px]">{copy.mismatchWarningNote}</p>
-          <ul className="mt-1.5 list-disc space-y-0.5 ps-5 text-[11px]">
+          <p className="mt-1">{copy.mismatchWarningNote}</p>
+          <ul className="mt-1.5 list-disc space-y-0.5 ps-5">
             {mismatches.map((m) => (
               <li key={m.field}>
                 <strong className="capitalize">{m.field}:</strong> "{m.inquiryValue}" vs "{m.itemValue}"
@@ -449,16 +445,16 @@ export function OfferedItemAndPricingPanel({
 
       {/* Catalog Picker Grouped by Product */}
       <div className="space-y-2">
-        <div className="text-[11px] font-semibold text-[#334155]">
+        <div className="type-caption font-semibold text-[var(--text-secondary)]">
           {copy.selectCatalogItemLabel}
         </div>
 
         {catalogLoading ? (
-          <div className="text-xs text-[#64748B]">{t.common.loading}</div>
+          <div className="type-caption text-[var(--text-muted)]">{t.common.loading}</div>
         ) : groupedProducts.length === 0 ? (
           <div
             data-testid="sellable-catalog-empty"
-            className="rounded-md border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-3 text-xs text-[#64748B]"
+            className="rounded-[var(--radius-base)] border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface-muted)] p-3 type-caption text-[var(--text-muted)]"
           >
             {copy.offeredItemEmptyCatalog}
           </div>
@@ -468,9 +464,9 @@ export function OfferedItemAndPricingPanel({
               <div
                 key={productName}
                 data-testid={`product-group-${productName}`}
-                className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-2.5"
+                className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3"
               >
-                <div className="mb-1.5 text-xs font-bold text-[#0F2942]">
+                <div className="mb-2 type-caption font-semibold text-[var(--text-primary)] tabular-nums">
                   {productName} ({variants.length})
                 </div>
                 <div className="space-y-1.5">
@@ -488,20 +484,18 @@ export function OfferedItemAndPricingPanel({
                     return (
                       <div
                         key={item.id}
-                        className={`flex flex-wrap items-center justify-between gap-2 rounded border px-2.5 py-1.5 text-xs ${
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-base)] border px-3 py-2 text-[13px] ${
                           isSelected
-                            ? 'border-[#0D9488] bg-[#F0FDFA]'
-                            : 'border-[#E2E8F0] bg-white'
+                            ? 'border-[var(--primary-tint-border)] bg-[var(--primary-tint)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
                         }`}
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-[#0F172A]">
+                          <span className="font-medium text-[var(--text-primary)]">
                             {specLabel || item.product}
                           </span>
                           {item.isTestData && (
-                            <span className="rounded border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-bold text-[#92400E]">
-                              {copy.testDataBadge}
-                            </span>
+                            <StatusBadge status="review" label={copy.testDataBadge} showIcon={false} />
                           )}
                         </div>
 
@@ -510,29 +504,30 @@ export function OfferedItemAndPricingPanel({
                             <Button
                               type="button"
                               size="sm"
-                              variant={isSelected ? 'secondary' : 'outline'}
+                              variant={isSelected ? 'secondary' : 'ghost'}
                               disabled={saving || isSelected}
                               onClick={() => void onSelectOfferedItem(item.id)}
                               data-testid={`select-sellable-item-${item.id}`}
-                              className="h-7 px-2.5 text-[11px]"
                             >
                               {isSelected ? (
                                 <>
-                                  <CheckCircle2 className="h-3 w-3" />
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-verified-fg)]" aria-hidden="true" />
                                   <span>{copy.chosenItemLabel}</span>
                                 </>
                               ) : (
                                 <span>{copy.attachItemButton}</span>
                               )}
                             </Button>
-                            <button
+                            <Button
                               type="button"
+                              size="icon"
+                              variant="ghost"
                               onClick={() => void onDeleteSellableItem(item.id)}
                               aria-label={copy.deleteInquiry}
-                              className="p-1 text-[#94A3B8] hover:text-[#B91C1C]"
+                              className="h-8 w-8 text-[var(--text-muted)] hover:text-[var(--status-critical-fg)]"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Button>
                           </div>
                         )}
                       </div>
@@ -545,20 +540,20 @@ export function OfferedItemAndPricingPanel({
         )}
       </div>
 
-      {/* Define New Sellable Item Inline (locked once quotation version is approved) */}
+      {/* Define New Sellable Item Inline */}
       {!isApproved && (
         <form
           onSubmit={handleDefineAndSelect}
           data-testid={`define-inline-item-form-${inquiry.inquiryCode}`}
-          className="space-y-2.5 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3"
+          className="space-y-3 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3"
         >
-          <div className="text-[11px] font-bold text-[#0F172A]">
+          <div className="type-caption font-semibold text-[var(--text-primary)]">
             {copy.defineInlineTitle}
           </div>
           {itemFormError && (
             <div
               role="alert"
-              className="rounded border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5 text-xs text-[#991B1B]"
+              className="rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2 type-caption text-[var(--status-critical-fg)]"
             >
               {itemFormError}
             </div>
@@ -566,50 +561,53 @@ export function OfferedItemAndPricingPanel({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
             <Input
               value={newProduct}
-              onChange={(e) => setNewProduct(e.target.value)}
+              onChange={(e) => {
+                setNewProduct(e.target.value);
+                if (itemFormError) setItemFormError(null);
+              }}
               placeholder={`${copy.productLabel} * (${copy.productPlaceholder})`}
+              aria-invalid={Boolean(itemFormError && !newProduct.trim())}
               data-testid="inline-item-product"
-              className="h-8 text-xs"
+              className="h-9 text-[13px]"
             />
             <Input
               value={newVariety}
               onChange={(e) => setNewVariety(e.target.value)}
               placeholder={`${copy.varietyLabel} (${copy.varietyPlaceholder})`}
               data-testid="inline-item-variety"
-              className="h-8 text-xs"
+              className="h-9 text-[13px]"
             />
             <Input
               value={newGrade}
               onChange={(e) => setNewGrade(e.target.value)}
               placeholder={`${copy.gradeLabel} (${copy.gradePlaceholder})`}
               data-testid="inline-item-grade"
-              className="h-8 text-xs"
+              className="h-9 text-[13px]"
             />
             <Input
               value={newSize}
               onChange={(e) => setNewSize(e.target.value)}
               placeholder={`${copy.sizeLabel} (${copy.sizePlaceholder})`}
               data-testid="inline-item-size"
-              className="h-8 text-xs"
+              className="h-9 text-[13px]"
             />
             <Input
               value={newPackaging}
               onChange={(e) => setNewPackaging(e.target.value)}
               placeholder={`${copy.packagingLabel} (${copy.packagingPlaceholder})`}
               data-testid="inline-item-packaging"
-              className="h-8 text-xs"
+              className="h-9 text-[13px]"
             />
           </div>
           <div className="flex justify-end">
             <Button
               type="submit"
               size="sm"
-              variant="default"
+              variant="secondary"
               disabled={creatingItem || saving}
               data-testid="inline-item-submit-btn"
-              className="h-7 px-3 text-[11px]"
             >
-              <Plus className="h-3 w-3" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
                 {creatingItem ? copy.savingItemButton : copy.defineInlineButton}
               </span>
@@ -618,35 +616,33 @@ export function OfferedItemAndPricingPanel({
         </form>
       )}
 
-      {/* US-2.2b: Incoterm Coverage, Missing Inputs Blocking & Verified Explanation */}
+      {/* Incoterm Coverage & Cost Readiness */}
       <form
         onSubmit={handleSavePricing}
         data-testid={`pricing-readiness-form-${inquiry.inquiryCode}`}
-        className="space-y-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3"
+        className="space-y-3 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Lock className="h-3.5 w-3.5 text-[#0F2942]" />
-            <span className="text-xs font-bold text-[#0F172A]">
+            <Lock className="h-4 w-4 text-[var(--primary)]" aria-hidden="true" />
+            <span className="type-caption font-semibold text-[var(--text-primary)]">
               {copy.pricingReadinessTitle}
             </span>
           </div>
-          <span
-            data-testid={`price-readiness-status-${inquiry.inquiryCode}`}
-            className={
-              missingInputs.length > 0
-                ? 'rounded border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-bold text-[#991B1B]'
-                : 'rounded border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-bold text-[#065F46]'
-            }
-          >
-            {missingInputs.length > 0 ? copy.priceBlockedBadge : copy.priceReadyBadge}
-          </span>
+          <div data-testid={`price-readiness-status-${inquiry.inquiryCode}`}>
+            <StatusBadge
+              status={missingInputs.length > 0 ? 'critical' : 'verified'}
+              label={missingInputs.length > 0 ? copy.priceBlockedBadge : copy.priceReadyBadge}
+            />
+          </div>
         </div>
 
-        <p className="text-[11px] text-[#475569]">{copy.aiCannotSupplyCostNote}</p>
+        <p className="type-caption text-[var(--text-secondary)]">
+          {copy.aiCannotSupplyCostNote}
+        </p>
 
         {missingInputs.length > 0 && (
-          <div className="rounded border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11px] text-[#92400E]">
+          <div className="rounded-[var(--radius-base)] border border-[var(--status-review-border)] bg-[var(--status-review-bg)] px-3 py-2 type-caption text-[var(--status-review-fg)]">
             <strong>Missing for {inquiry.incoterm || 'Quote'}:</strong>{' '}
             {missingInputs.join(', ')}
           </div>
@@ -655,62 +651,56 @@ export function OfferedItemAndPricingPanel({
         {pricingError && (
           <div
             role="alert"
-            className="rounded border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5 text-xs text-[#991B1B]"
+            className="rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2 type-caption text-[var(--status-critical-fg)]"
           >
             {pricingError}
           </div>
         )}
 
         {pricingSavedNotice && (
-          <div className="rounded border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 py-1.5 text-xs text-[#065F46]">
+          <div className="rounded-[var(--radius-base)] border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] px-3 py-2 type-caption text-[var(--status-verified-fg)]">
             {copy.savePricingInputsButton}: Saved.
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
-              {copy.costCurrencyLabel}
-            </label>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <FormField id={`cost-currency-${inquiry.id}`} label={copy.costCurrencyLabel}>
             <Input
               disabled={isApproved}
               value={draftPricing.costCurrency}
               onChange={(e) =>
-                setDraftPricing((p) => ({ ...p, costCurrency: e.target.value.toUpperCase() }))
+                setDraftPricing((p) => ({
+                  ...p,
+                  costCurrency: e.target.value.toUpperCase(),
+                }))
               }
-              className="h-8 text-xs"
+              className="h-9 text-[13px]"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
-              {copy.quoteCurrencyLabel}
-            </label>
+          </FormField>
+          <FormField id={`quote-currency-${inquiry.id}`} label={copy.quoteCurrencyLabel}>
             <Input
               disabled={isApproved}
               value={draftPricing.quoteCurrency}
               onChange={(e) =>
-                setDraftPricing((p) => ({ ...p, quoteCurrency: e.target.value.toUpperCase() }))
+                setDraftPricing((p) => ({
+                  ...p,
+                  quoteCurrency: e.target.value.toUpperCase(),
+                }))
               }
-              className="h-8 text-xs"
+              className="h-9 text-[13px]"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
-              {copy.unitBasisLabel}
-            </label>
+          </FormField>
+          <FormField id={`unit-basis-${inquiry.id}`} label={copy.unitBasisLabel}>
             <Input
               disabled={isApproved}
               value={draftPricing.unitBasis}
               onChange={(e) =>
                 setDraftPricing((p) => ({ ...p, unitBasis: e.target.value }))
               }
-              className="h-8 text-xs"
+              className="h-9 text-[13px]"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
-              {copy.exchangeRateLabel}
-            </label>
+          </FormField>
+          <FormField id={`fx-rate-${inquiry.id}`} label={copy.exchangeRateLabel}>
             <Input
               type="number"
               step="any"
@@ -723,14 +713,11 @@ export function OfferedItemAndPricingPanel({
                 }))
               }
               placeholder="1.0"
-              className="h-8 text-xs"
+              className="h-9 text-[13px] tabular-nums"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
-              {copy.pricingModeLabel}
-            </label>
-            <select
+          </FormField>
+          <FormField id={`pricing-mode-${inquiry.id}`} label={copy.pricingModeLabel}>
+            <Select
               disabled={isApproved}
               value={draftPricing.pricingMode || 'markup'}
               onChange={(e) =>
@@ -740,16 +727,13 @@ export function OfferedItemAndPricingPanel({
                 }))
               }
               data-testid={`pricing-mode-select-${inquiry.inquiryCode}`}
-              className="h-8 w-full rounded-md border border-[#CBD5E1] bg-white px-2 text-xs text-[#0F172A] disabled:bg-[#F1F5F9] disabled:text-[#64748B]"
+              className="h-9 text-[13px]"
             >
               <option value="markup">{copy.pricingModeMarkup}</option>
               <option value="margin">{copy.pricingModeMargin}</option>
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold text-[#334155]">
-              {copy.pricingPercentLabel}
-            </label>
+            </Select>
+          </FormField>
+          <FormField id={`pricing-pct-${inquiry.id}`} label={copy.pricingPercentLabel}>
             <Input
               type="number"
               step="any"
@@ -763,13 +747,13 @@ export function OfferedItemAndPricingPanel({
               }
               placeholder="20"
               data-testid={`pricing-percent-input-${inquiry.inquiryCode}`}
-              className="h-8 text-xs font-mono"
+              className="h-9 font-mono text-[13px] tabular-nums"
             />
-          </div>
+          </FormField>
         </div>
 
         <div className="space-y-1.5">
-          <div className="text-[11px] font-semibold text-[#334155]">
+          <div className="type-caption font-semibold text-[var(--text-secondary)]">
             {copy.coveredComponentsLabel}
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -778,16 +762,16 @@ export function OfferedItemAndPricingPanel({
               return (
                 <div
                   key={comp.key}
-                  className="rounded border border-[#E2E8F0] bg-white p-2 space-y-1.5"
+                  className="space-y-1.5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5"
                 >
-                  <label className="flex cursor-pointer items-center justify-between gap-2 text-[11px] font-medium text-[#0F172A]">
+                  <label className="flex cursor-pointer items-center justify-between gap-2 type-caption font-medium text-[var(--text-primary)]">
                     <span>{comp.label}</span>
                     <input
                       type="checkbox"
                       disabled={isApproved}
                       checked={isCovered}
                       onChange={() => toggleCoverageComponent(comp.key)}
-                      className="h-3.5 w-3.5 accent-[#0D9488]"
+                      className="h-4 w-4 accent-[var(--primary)]"
                     />
                   </label>
                   <Input
@@ -803,7 +787,7 @@ export function OfferedItemAndPricingPanel({
                     }
                     placeholder={isCovered ? '0.00' : '—'}
                     data-testid={`cost-input-${comp.key}`}
-                    className="h-7 text-xs font-mono"
+                    className="h-8 font-mono text-[13px] tabular-nums"
                   />
                 </div>
               );
@@ -815,13 +799,12 @@ export function OfferedItemAndPricingPanel({
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="ghost"
             disabled={!aiEnabled || explaining}
             onClick={() => void handleExplainPricing()}
             data-testid={`explain-pricing-btn-${inquiry.inquiryCode}`}
-            className="h-7 px-2.5 text-[11px]"
           >
-            <Sparkles className="h-3 w-3 text-[#0D9488]" />
+            <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden="true" />
             <span>
               {explaining ? copy.explainingPricingButton : copy.explainPricingButton}
             </span>
@@ -834,7 +817,6 @@ export function OfferedItemAndPricingPanel({
               variant="secondary"
               disabled={saving}
               data-testid={`save-pricing-inputs-btn-${inquiry.inquiryCode}`}
-              className="h-7 px-3 text-[11px]"
             >
               <span>{copy.savePricingInputsButton}</span>
             </Button>
@@ -844,7 +826,7 @@ export function OfferedItemAndPricingPanel({
         {explainError && (
           <div
             role="alert"
-            className="rounded border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5 text-xs text-[#991B1B]"
+            className="rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2 type-caption text-[var(--status-critical-fg)]"
           >
             {explainError}
           </div>
@@ -855,12 +837,12 @@ export function OfferedItemAndPricingPanel({
             data-testid={`pricing-explanation-box-${inquiry.inquiryCode}`}
             className={
               explainResult.verified
-                ? 'rounded border border-[#99F6E4] bg-[#F0FDFA] p-2.5 text-xs text-[#0F2942]'
-                : 'rounded border border-[#FECACA] bg-[#FEF2F2] p-2.5 text-xs text-[#991B1B]'
+                ? 'rounded-[var(--radius-base)] border border-[var(--primary-tint-border)] bg-[var(--primary-tint)] p-3 type-caption text-[var(--text-primary)]'
+                : 'rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] p-3 type-caption text-[var(--status-critical-fg)]'
             }
           >
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide">
-              <ShieldAlert className="h-3.5 w-3.5" />
+            <div className="flex items-center gap-1.5 font-semibold">
+              <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
                 {explainResult.verified
                   ? copy.aiExplanationLabel

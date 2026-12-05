@@ -3,24 +3,31 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-md text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F2942] focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-[var(--radius-base)] text-[14px] leading-5 font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)] disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
-        default: 'bg-[#0F2942] text-white hover:bg-[#173A5E]',
-        secondary: 'bg-[#0D9488] text-white hover:bg-[#0F766E]',
+        primary:
+          'bg-[var(--primary)] text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]',
+        default:
+          'bg-[var(--primary)] text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]',
+        secondary:
+          'border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]',
         outline:
-          'border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F1F5F9]',
-        ghost: 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]',
+          'border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]',
+        ghost:
+          'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]',
+        danger:
+          'border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] text-[var(--status-critical-fg)] hover:opacity-90',
       },
       size: {
-        default: 'h-9 px-4 py-2',
-        sm: 'h-8 px-3 py-1.5',
+        default: 'min-h-10 px-4 py-2',
+        sm: 'min-h-8 px-3 py-1.5 text-[12px] leading-4',
         icon: 'h-9 w-9 p-0',
       },
     },
     defaultVariants: {
-      variant: 'default',
+      variant: 'primary',
       size: 'default',
     },
   }

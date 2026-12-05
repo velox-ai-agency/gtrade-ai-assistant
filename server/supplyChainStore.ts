@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import {
+  DEFAULT_COMPANY_ID,
+  getActiveServerCompanyId,
+  readScopedStoreFile,
+  writeScopedStoreFile,
+} from './companyScope';
 import {
   GgnComplianceStatus,
   LotReleaseStatus,
@@ -23,8 +27,7 @@ import { readInquiriesStore } from './inquiriesStore';
 import { getSystemRuntimeSettingsPayload } from './systemSettingsStore';
 import { createCustomApprovalRequest } from './workflowEngineStore';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const STORE_PATH = path.join(DATA_DIR, 'supply-chain.json');
+const STORE_FILE = 'supply-chain.json';
 
 interface PersistedSupplyChainStore {
   suppliers: SupplyChainSupplier[];
@@ -102,7 +105,94 @@ function addDaysIsoDate(days: number): string {
   return new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10);
 }
 
-function createSeedData(): PersistedSupplyChainStore {
+function createNileTradingSeedData(): PersistedSupplyChainStore {
+  const now = new Date().toISOString();
+  const expiryValid = addDaysIsoDate(180);
+  return {
+    suppliers: [
+      {
+        id: 'sup-nvft-assiut-301',
+        supplierCode: 'NVFT-SUP-301',
+        legalName: 'Assiut Pomegranate Growers Cooperative (Sample)',
+        tradingName: 'Assiut Growers Co-op',
+        kind: 'outsource_packhouse',
+        governorateOrRegion: 'Assiut / Upper Egypt',
+        country: 'Egypt',
+        status: 'approved',
+        ggnNumber: 'GGN-4063061882101',
+        ggnExpiryDate: expiryValid,
+        ggnStatus: computeGgnComplianceStatus(expiryValid, 'GGN-4063061882101'),
+        certifications: ['GLOBALG.A.P.', 'GRASP', 'ISO 22000'],
+        cropsSupplied: ['Pomegranates', 'Medjool Dates'],
+        harvestMonths: [8, 9, 10, 11],
+        defaultPaymentTerm: 'TT_7_DAYS',
+        capacityMtPerWeek: 120,
+        primaryContactName: 'Eng. Gamal Mansour (Sample)',
+        primaryContactPhone: '+20 10 0000 7731',
+        blocks: [],
+        notes: 'NVFT Trading contract packhouse supplying finished packed cartons.',
+        isDemoData: true,
+        createdAt: '2026-11-10T09:00:00Z',
+        updatedAt: now,
+      },
+    ],
+    purchaseOrders: [
+      {
+        id: 'po-nvft-508',
+        poCode: 'PO-2026-508',
+        supplierId: 'sup-nvft-assiut-301',
+        supplierCode: 'NVFT-SUP-301',
+        supplierName: 'Assiut Growers Co-op',
+        procurementModel: 'finished_packed',
+        linkedInquiryCode: 'NVFT-ORD-201',
+        productName: 'Pomegranates',
+        variety: 'Wonderful',
+        grade: 'Class I Export',
+        packagingSpec: '5kg Open-Top Carton',
+        orderedQuantityMt: 50,
+        receivedQuantityMt: 0,
+        unitPriceUsdPerMt: 720,
+        totalAmountUsd: 36000,
+        expectedDeliveryDate: addDaysIsoDate(5),
+        receivingFacility: '10th of Ramadan Consolidation Hub',
+        status: 'pending_approval',
+        requiresExecutiveApproval: true,
+        approvalWorkflowRef: 'WF-RULE-PROC-03',
+        notes: '50 MT packed pomegranates for Marseille Fos shipment.',
+        createdBy: 'NVFT Procurement Desk',
+        isDemoData: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    qcInspections: [],
+    activities: [
+      {
+        id: 'sc-act-nvft-01',
+        timestampIso: now,
+        actor: 'NVFT Procurement Desk',
+        moduleId: 'procurement_sourcing',
+        referenceCode: 'PO-2026-508',
+        summary: 'Issued finished-packed purchase order PO-2026-508 to Assiut Growers Co-op.',
+        eventType: 'po_staged_workflow',
+      },
+    ],
+  };
+}
+
+function createSeedData(
+  companyId = getActiveServerCompanyId()
+): PersistedSupplyChainStore {
+  if (companyId === DEFAULT_COMPANY_ID) {
+    return createDeltaHorizonSeedData();
+  }
+  if (companyId === 'cmp-nile-trading') {
+    return createNileTradingSeedData();
+  }
+  return { suppliers: [], purchaseOrders: [], qcInspections: [], activities: [] };
+}
+
+function createDeltaHorizonSeedData(): PersistedSupplyChainStore {
   const now = new Date().toISOString();
   const expiryValidLong = addDaysIsoDate(210);
   const expirySoon = addDaysIsoDate(22);
@@ -398,14 +488,13 @@ function createSeedData(): PersistedSupplyChainStore {
 }
 
 async function readStore(): Promise<PersistedSupplyChainStore> {
+  const companyId = getActiveServerCompanyId();
   try {
-    const raw = await fs.readFile(STORE_PATH, 'utf8');
+    const raw = await readScopedStoreFile(STORE_FILE, companyId);
     const parsed = JSON.parse(raw) as Partial<PersistedSupplyChainStore>;
-    const seed = createSeedData();
+    const seed = createSeedData(companyId);
     const suppliers = (
-      Array.isArray(parsed.suppliers) && parsed.suppliers.length > 0
-        ? parsed.suppliers
-        : seed.suppliers
+      Array.isArray(parsed.suppliers) ? parsed.suppliers : seed.suppliers
     ).map((sup) => ({
       ...sup,
       ggnStatus: computeGgnComplianceStatus(sup.ggnExpiryDate, sup.ggnNumber),
@@ -424,19 +513,19 @@ async function readStore(): Promise<PersistedSupplyChainStore> {
     };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      const seed = createSeedData();
-      await writeStore(seed);
+      const seed = createSeedData(companyId);
+      await writeStore(seed, companyId);
       return seed;
     }
     throw err;
   }
 }
 
-async function writeStore(data: PersistedSupplyChainStore): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(data, null, 2), 'utf8');
-  await fs.rename(tempPath, STORE_PATH);
+async function writeStore(
+  data: PersistedSupplyChainStore,
+  companyId = getActiveServerCompanyId()
+): Promise<void> {
+  await writeScopedStoreFile(STORE_FILE, JSON.stringify(data, null, 2), companyId);
 }
 
 function appendActivity(

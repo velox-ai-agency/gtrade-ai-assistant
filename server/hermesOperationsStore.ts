@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import {
+  getActiveServerCompanyId,
+  readScopedStoreFile,
+  runWithCompanyContext,
+  writeScopedStoreFile,
+} from './companyScope';
 import {
   HermesAttemptRecord,
   HermesAttemptStatus,
@@ -11,8 +15,7 @@ import {
   ScopedRecordType,
 } from '../src/types/hermes';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const OPERATIONS_PATH = path.join(DATA_DIR, 'hermes-operations.json');
+const STORE_FILE = 'hermes-operations.json';
 
 type OperationsStoreMap = Record<string, HermesOperationRecord>;
 
@@ -65,9 +68,11 @@ export function computeOperationInputHash(
   return crypto.createHash('sha256').update(canonical).digest('hex').slice(0, 24);
 }
 
-async function readOperationsStoreMap(): Promise<OperationsStoreMap> {
+async function readOperationsStoreMap(
+  explicitCompanyId?: string
+): Promise<OperationsStoreMap> {
   try {
-    const raw = await fs.readFile(OPERATIONS_PATH, 'utf8');
+    const raw = await readScopedStoreFile(STORE_FILE, explicitCompanyId);
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return {};
@@ -81,11 +86,15 @@ async function readOperationsStoreMap(): Promise<OperationsStoreMap> {
   }
 }
 
-// Serialize concurrent store writes in-process so parallel progress/runId updates never clobber each other
+// Serialize concurrent store writes in-process while preserving caller companyId context
 let storeWriteQueue: Promise<void> = Promise.resolve();
 
 function withStoreWriteLock<T>(fn: () => Promise<T>): Promise<T> {
-  const next = storeWriteQueue.then(fn, fn);
+  const capturedCompanyId = getActiveServerCompanyId();
+  const next = storeWriteQueue.then(
+    () => runWithCompanyContext(capturedCompanyId, fn),
+    () => runWithCompanyContext(capturedCompanyId, fn)
+  );
   storeWriteQueue = next.then(
     () => undefined,
     () => undefined
@@ -93,11 +102,15 @@ function withStoreWriteLock<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
-async function writeOperationsStoreMap(map: OperationsStoreMap): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${OPERATIONS_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(map, null, 2), 'utf8');
-  await fs.rename(tempPath, OPERATIONS_PATH);
+async function writeOperationsStoreMap(
+  map: OperationsStoreMap,
+  explicitCompanyId?: string
+): Promise<void> {
+  await writeScopedStoreFile(
+    STORE_FILE,
+    JSON.stringify(map, null, 2),
+    explicitCompanyId
+  );
 }
 
 export function deriveActionLabel(kind: HermesOperationKind): string {

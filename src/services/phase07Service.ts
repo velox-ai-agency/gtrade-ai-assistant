@@ -1,3 +1,4 @@
+import { companyFetch } from './companyContext';
 import { DataClassificationMode } from '../types/hermes';
 import {
   AgentTaskRunRecord,
@@ -114,7 +115,7 @@ async function handleApiResponse<T>(res: Response, fallbackMessage: string): Pro
 }
 
 export async function fetchPhase07State(): Promise<Phase07StatePayload> {
-  const res = await fetch('/api/intelligence/workforce/state');
+  const res = await companyFetch('/api/intelligence/workforce/state');
   return handleApiResponse<Phase07StatePayload>(
     res,
     'Unable to load Phase 07 Intelligence state.'
@@ -125,7 +126,7 @@ export async function updateSpecialistAgentRequest(
   agentId: SpecialistAgentId,
   patch: { enabled?: boolean; allowedDataScope?: DataClassificationMode }
 ): Promise<Phase07StatePayload> {
-  const res = await fetch(`/api/intelligence/workforce/agents/${encodeURIComponent(agentId)}`, {
+  const res = await companyFetch(`/api/intelligence/workforce/agents/${encodeURIComponent(agentId)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
@@ -144,7 +145,7 @@ export async function runSpecialistAgentTaskRequest(input: {
   prompt: string;
   dataScope?: DataClassificationMode;
 }): Promise<{ run: AgentTaskRunRecord; state: Phase07StatePayload }> {
-  const res = await fetch('/api/intelligence/workforce/run', {
+  const res = await companyFetch('/api/intelligence/workforce/run', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -160,7 +161,7 @@ export async function decideAgentTaskRunRequest(
   decision: 'approved' | 'rejected',
   reviewerNote?: string
 ): Promise<Phase07StatePayload> {
-  const res = await fetch(`/api/intelligence/workforce/runs/${encodeURIComponent(runId)}/decision`, {
+  const res = await companyFetch(`/api/intelligence/workforce/runs/${encodeURIComponent(runId)}/decision`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ decision, reviewerNote }),
@@ -179,7 +180,7 @@ export async function createCustomSkillRequest(input: {
   summary: string;
   systemGuidance: string;
 }): Promise<Phase07StatePayload> {
-  const res = await fetch('/api/intelligence/skills', {
+  const res = await companyFetch('/api/intelligence/skills', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -199,7 +200,7 @@ export async function updateCustomSkillVersionRequest(
     status?: 'active' | 'archived';
   }
 ): Promise<Phase07StatePayload> {
-  const res = await fetch(`/api/intelligence/skills/${encodeURIComponent(skillId)}/version`, {
+  const res = await companyFetch(`/api/intelligence/skills/${encodeURIComponent(skillId)}/version`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -213,7 +214,7 @@ export async function updateCustomSkillVersionRequest(
 export async function updatePromptPolicyRequest(
   patch: Partial<Omit<AiPromptPolicySettings, 'updatedAt'>>
 ): Promise<Phase07StatePayload> {
-  const res = await fetch('/api/intelligence/skills/policy', {
+  const res = await companyFetch('/api/intelligence/skills/policy', {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
@@ -228,7 +229,7 @@ export async function testCustomSkillRequest(
   skillId: string,
   sampleInput: string
 ): Promise<{ outputText: string; runtimeMode: string; providerLabel: string }> {
-  const res = await fetch(`/api/intelligence/skills/${encodeURIComponent(skillId)}/test`, {
+  const res = await companyFetch(`/api/intelligence/skills/${encodeURIComponent(skillId)}/test`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sampleInput }),
@@ -249,7 +250,7 @@ export async function createWorkflowRequest(input: {
   webhookUrl?: string;
   description?: string;
 }): Promise<Phase07StatePayload> {
-  const res = await fetch('/api/intelligence/workflows', {
+  const res = await companyFetch('/api/intelligence/workflows', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -264,7 +265,7 @@ export async function updateWorkflowRequest(
   workflowId: string,
   patch: { enabled?: boolean; webhookUrl?: string }
 ): Promise<Phase07StatePayload> {
-  const res = await fetch(`/api/intelligence/workflows/${encodeURIComponent(workflowId)}`, {
+  const res = await companyFetch(`/api/intelligence/workflows/${encodeURIComponent(workflowId)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
@@ -279,7 +280,7 @@ export async function triggerWorkflowRequest(
   workflowId: string,
   sampleContext?: Record<string, unknown>
 ): Promise<{ log: WorkflowExecutionLogRecord; state: Phase07StatePayload }> {
-  const res = await fetch(`/api/intelligence/workflows/${encodeURIComponent(workflowId)}/trigger`, {
+  const res = await companyFetch(`/api/intelligence/workflows/${encodeURIComponent(workflowId)}/trigger`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sampleContext }),

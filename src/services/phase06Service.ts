@@ -1,3 +1,4 @@
+import { companyFetch } from './companyContext';
 import { DataClassificationMode } from '../types/hermes';
 import {
   FinanceLedgerItem,
@@ -20,7 +21,7 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
 }
 
 export async function fetchPhase06Snapshot(): Promise<Phase06Snapshot> {
-  const res = await fetch('/api/phase06/snapshot');
+  const res = await companyFetch('/api/phase06/snapshot');
   if (!res.ok) {
     throw new Error(
       await readErrorMessage(
@@ -44,7 +45,7 @@ export async function createTraceabilityChainRequest(payload: {
   destinationCountry: string;
   notes?: string;
 }): Promise<{ chain: TraceabilityChainRecord; snapshot: Phase06Snapshot }> {
-  const res = await fetch('/api/phase06/traceability', {
+  const res = await companyFetch('/api/phase06/traceability', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -65,7 +66,7 @@ export async function runRecallSimulationRequest(payload: {
   triggerQuery: string;
   executedBy?: string;
 }): Promise<{ simulation: RecallSimulationRecord; snapshot: Phase06Snapshot }> {
-  const res = await fetch('/api/phase06/recall-simulations', {
+  const res = await companyFetch('/api/phase06/recall-simulations', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -93,7 +94,7 @@ export async function createFinanceEntryRequest(payload: {
   paymentInstrument?: FinanceLedgerItem['paymentInstrument'];
   notes?: string;
 }): Promise<{ item: FinanceLedgerItem; snapshot: Phase06Snapshot }> {
-  const res = await fetch('/api/phase06/finance/entries', {
+  const res = await companyFetch('/api/phase06/finance/entries', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -117,7 +118,7 @@ export async function recordFinanceSettlementRequest(
     memo?: string;
   }
 ): Promise<Phase06Snapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/phase06/finance/entries/${encodeURIComponent(itemId)}/settle`,
     {
       method: 'POST',
@@ -139,7 +140,7 @@ export async function postJournalEntryRequest(payload: {
   lines: JournalEntryLine[];
   postedBy?: string;
 }): Promise<{ journal: JournalEntryRecord; snapshot: Phase06Snapshot }> {
-  const res = await fetch('/api/phase06/finance/journals', {
+  const res = await companyFetch('/api/phase06/finance/journals', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -172,7 +173,7 @@ export async function upsertShipmentCostSheetRequest(payload: {
   freightInsuranceFeesUsd: number;
   notes?: string;
 }): Promise<{ sheet: ShipmentCostSheet; snapshot: Phase06Snapshot }> {
-  const res = await fetch('/api/phase06/cost-sheets', {
+  const res = await companyFetch('/api/phase06/cost-sheets', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -196,7 +197,7 @@ export async function fetchPhase06AdvisoryRequest(
     | 'reports_analytics',
   dataScope: DataClassificationMode
 ): Promise<Phase06AiAdvisory> {
-  const res = await fetch('/api/phase06/advisory', {
+  const res = await companyFetch('/api/phase06/advisory', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ moduleId, dataScope }),

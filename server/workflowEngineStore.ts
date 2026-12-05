@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import {
+  DEFAULT_COMPANY_ID,
+  getActiveServerCompanyId,
+  readScopedStoreFile,
+  writeScopedStoreFile,
+} from './companyScope';
 import {
   ApprovalDecisionAction,
   ApprovalStageStep,
@@ -33,8 +37,7 @@ import { evaluatePricingReadiness } from './sellableItemsStore';
 import { callHermesBackend } from './hermesClient';
 import { getSystemRuntimeSettingsPayload } from './systemSettingsStore';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const STORE_PATH = path.join(DATA_DIR, 'workflow-engine.json');
+const STORE_FILE = 'workflow-engine.json';
 
 const PROTOTYPE_NOTICE =
   'Approval stamps and operational tasks are persisted in the single-user prototype workspace (role-based multi-user SSO auth is not enforced yet).';
@@ -109,7 +112,52 @@ function addDaysIsoDate(offsetDays: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-function createSeedData(): PersistedWorkflowStore {
+function createSeedData(
+  companyId = getActiveServerCompanyId()
+): PersistedWorkflowStore {
+  const base = createDeltaHorizonSeedData();
+  if (companyId === DEFAULT_COMPANY_ID) {
+    return base;
+  }
+  if (companyId === 'cmp-nile-trading') {
+    const now = new Date().toISOString();
+    return {
+      rules: base.rules,
+      customApprovals: [],
+      tasks: [
+        {
+          id: 'tsk-nvft-201',
+          taskCode: 'NVFT-TSK-201',
+          title: 'Confirm Assiut Co-op Finished-Packed Inspection for PO-2026-508',
+          category: 'procurement_sourcing',
+          assigneeName: 'Sherif Abdelrahman',
+          assigneeRole: 'Trading Desk Lead',
+          priority: 'high',
+          status: 'open',
+          dueDate: addDaysIsoDate(2),
+          isOverdue: false,
+          escalatedAt: null,
+          linkedModuleId: 'procurement_sourcing',
+          linkedRecordRef: 'PO-2026-508',
+          notes: 'Verify 50 MT packed pomegranates lot readiness prior to Dekheila gate-in.',
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+      auditEvents: [],
+      lastTriage: null,
+    };
+  }
+  return {
+    rules: base.rules,
+    customApprovals: [],
+    tasks: [],
+    auditEvents: [],
+    lastTriage: null,
+  };
+}
+
+function createDeltaHorizonSeedData(): PersistedWorkflowStore {
   const now = new Date().toISOString();
   return {
     rules: [
@@ -327,10 +375,11 @@ function createSeedData(): PersistedWorkflowStore {
 }
 
 async function readStore(): Promise<PersistedWorkflowStore> {
+  const companyId = getActiveServerCompanyId();
   try {
-    const raw = await fs.readFile(STORE_PATH, 'utf8');
+    const raw = await readScopedStoreFile(STORE_FILE, companyId);
     const parsed = JSON.parse(raw) as Partial<PersistedWorkflowStore>;
-    const seed = createSeedData();
+    const seed = createSeedData(companyId);
     return {
       rules:
         Array.isArray(parsed.rules) && parsed.rules.length > 0
@@ -345,19 +394,19 @@ async function readStore(): Promise<PersistedWorkflowStore> {
     };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      const seed = createSeedData();
-      await writeStore(seed);
+      const seed = createSeedData(companyId);
+      await writeStore(seed, companyId);
       return seed;
     }
     throw err;
   }
 }
 
-async function writeStore(data: PersistedWorkflowStore): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(data, null, 2), 'utf8');
-  await fs.rename(tempPath, STORE_PATH);
+async function writeStore(
+  data: PersistedWorkflowStore,
+  companyId = getActiveServerCompanyId()
+): Promise<void> {
+  await writeScopedStoreFile(STORE_FILE, JSON.stringify(data, null, 2), companyId);
 }
 
 function appendAuditEvent(

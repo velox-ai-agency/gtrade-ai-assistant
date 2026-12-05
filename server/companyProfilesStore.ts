@@ -1,6 +1,5 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import crypto from 'node:crypto';
+import { readScopedStoreFile, writeScopedStoreFile } from './companyScope';
 import {
   CompanyOnboardingProfile,
   CompanyProfilesStoreSnapshot,
@@ -14,8 +13,7 @@ import {
   StringAnswerField,
 } from '../src/types/companyOnboarding';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const STORE_PATH = path.join(DATA_DIR, 'company-profiles.json');
+const STORE_FILE = 'company-profiles.json';
 
 const VALID_STEPS: OnboardingStepId[] = [
   'companyName',
@@ -96,7 +94,7 @@ function normalizeProfile(raw: CompanyOnboardingProfile): CompanyOnboardingProfi
 
 export async function readCompanyProfilesStore(): Promise<CompanyProfilesStoreSnapshot> {
   try {
-    const raw = await fs.readFile(STORE_PATH, 'utf8');
+    const raw = await readScopedStoreFile(STORE_FILE);
     const parsed = JSON.parse(raw) as Partial<CompanyProfilesStoreSnapshot>;
     const profiles = Array.isArray(parsed.profiles)
       ? parsed.profiles.map((p) => normalizeProfile(p as CompanyOnboardingProfile))
@@ -119,10 +117,7 @@ export async function readCompanyProfilesStore(): Promise<CompanyProfilesStoreSn
 async function writeCompanyProfilesStore(
   snapshot: CompanyProfilesStoreSnapshot
 ): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(snapshot, null, 2), 'utf8');
-  await fs.rename(tempPath, STORE_PATH);
+  await writeScopedStoreFile(STORE_FILE, JSON.stringify(snapshot, null, 2));
 }
 
 function sanitizeStringField(

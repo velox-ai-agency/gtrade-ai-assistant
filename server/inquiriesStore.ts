@@ -1,6 +1,5 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import crypto from 'node:crypto';
+import { readScopedStoreFile, writeScopedStoreFile } from './companyScope';
 import {
   BuyerInquiryRecord,
   IncotermPricingInputs,
@@ -15,8 +14,7 @@ import {
 } from './sellableItemsStore';
 import { calculatePriceBreakdownPure } from './pricingQuotationEngine';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const INQUIRIES_PATH = path.join(DATA_DIR, 'buyer-inquiries.json');
+const STORE_FILE = 'buyer-inquiries.json';
 
 function normalizeStoredInquiry(raw: Partial<BuyerInquiryRecord>): BuyerInquiryRecord {
   const quantityValue =
@@ -103,7 +101,7 @@ function normalizeStoredInquiry(raw: Partial<BuyerInquiryRecord>): BuyerInquiryR
 
 export async function readInquiriesStore(): Promise<BuyerInquiryRecord[]> {
   try {
-    const raw = await fs.readFile(INQUIRIES_PATH, 'utf8');
+    const raw = await readScopedStoreFile(STORE_FILE);
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
     return parsed.map((item) =>
@@ -119,10 +117,7 @@ export async function readInquiriesStore(): Promise<BuyerInquiryRecord[]> {
 }
 
 async function writeInquiriesStore(items: BuyerInquiryRecord[]): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${INQUIRIES_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(items, null, 2), 'utf8');
-  await fs.rename(tempPath, INQUIRIES_PATH);
+  await writeScopedStoreFile(STORE_FILE, JSON.stringify(items, null, 2));
 }
 
 export async function saveInquiryRecordDirect(

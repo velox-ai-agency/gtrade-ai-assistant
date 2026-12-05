@@ -27,7 +27,7 @@ export function RecentActivitiesPanel({
   };
 
   return (
-    <Card className="h-full">
+    <Card className="h-full overflow-hidden">
       <CardHeader>
         <CardTitle>{t.dashboard.sections.activitiesTitle}</CardTitle>
         <CardDescription>
@@ -38,11 +38,11 @@ export function RecentActivitiesPanel({
         {activities.length === 0 ? (
           <EmptyState title="No recent activities recorded for the selected branch filter." />
         ) : (
-          <div className="divide-y divide-[#E2E8F0]">
+          <div className="divide-y divide-[var(--border-subtle)]">
             {activities.map((entry) => (
               <div key={entry.id} className="px-5 py-3.5 space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-[11px] text-[#64748B]">
-                  <span className="font-mono font-semibold text-[#0F172A]">
+                <div className="flex items-center justify-between gap-2 type-caption text-[var(--text-muted)]">
+                  <span className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
                     {entry.documentNumber} · {actorSourceLabel(entry.actorType)}
                   </span>
                   <span className="font-mono tabular-nums">
@@ -53,11 +53,11 @@ export function RecentActivitiesPanel({
                   </span>
                 </div>
 
-                <p className="text-xs text-[#0F172A] leading-relaxed">
+                <p className="type-body text-[var(--text-primary)] leading-relaxed">
                   {locale === 'ar' ? entry.actionTextAr : entry.actionText}
                 </p>
 
-                <div className="text-[11px] text-[#64748B]">
+                <div className="type-caption text-[var(--text-muted)]">
                   {entry.actorName} · {entry.moduleLabel}
                 </div>
               </div>

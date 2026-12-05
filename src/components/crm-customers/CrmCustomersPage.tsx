@@ -3,14 +3,11 @@ import {
   Anchor,
   ArrowUpRight,
   Bot,
-  CheckCircle2,
   CreditCard,
   Globe,
-  PauseCircle,
   Plus,
   RefreshCw,
   Search,
-  ShieldAlert,
   Sparkles,
   UserPlus,
   Users,
@@ -46,7 +43,12 @@ import {
   CardHeader,
   CardTitle,
 } from '../ui/card';
+import { FormField } from '../ui/form-field';
+import { Input } from '../ui/input';
+import { Select } from '../ui/select';
 import { EmptyState } from '../ui/states';
+import { StatusBadge } from '../ui/status-badge';
+import { TabsBar } from '../ui/tabs';
 
 interface CrmCustomersPageProps {
   locale: Locale;
@@ -423,9 +425,19 @@ export function CrmCustomersPage({
     return c.statusActive;
   };
 
+  const statusSemantic = (status: CustomerAccountStatus) => {
+    if (status === 'credit_hold') return 'critical' as const;
+    if (status === 'seasonal_pause') return 'review' as const;
+    if (status === 'archived') return 'unknown' as const;
+    return 'verified' as const;
+  };
+
+  const textareaClass =
+    'w-full rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-[14px] leading-5 text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]';
+
   if (loading && !snapshot) {
     return (
-      <div className="rounded-xl border border-[#E2E8F0] bg-white px-6 py-12 text-center text-sm text-[#475569]">
+      <div className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center type-caption">
         {c.loading}
       </div>
     );
@@ -451,43 +463,39 @@ export function CrmCustomersPage({
       : [];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#0F172A]">
-            {c.title}
-          </h1>
-          <p className="mt-1 text-sm text-[#475569]">{c.subtitle}</p>
+          <h1 className="type-page-title">{c.title}</h1>
+          <p className="mt-1 type-caption">{c.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="sm"
             onClick={() => onNavigateModule('lg_qualification')}
-            className="whitespace-nowrap shrink-0"
           >
             <Users className="h-3.5 w-3.5" />
             <span>{c.leadHubBtn}</span>
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="sm"
             onClick={loadSnapshot}
             disabled={loading || busyAction !== null}
-            className="whitespace-nowrap shrink-0"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>{c.refreshBtn}</span>
           </Button>
           <Button
             type="button"
+            variant="primary"
             size="sm"
             onClick={() => setShowCreateForm((v) => !v)}
-            className="whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{c.newCustomerBtn}</span>
@@ -499,28 +507,32 @@ export function CrmCustomersPage({
       {errorMsg && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs font-medium text-[#991B1B]"
+          className="flex items-center justify-between gap-3 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-4 py-3 type-caption font-medium text-[var(--status-critical-fg)]"
         >
           <span>{errorMsg}</span>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => setErrorMsg(null)}
-            className="text-[11px] font-semibold underline shrink-0"
+            className="text-[var(--status-critical-fg)]"
           >
             {locale === 'ar' ? 'إغلاق' : 'Dismiss'}
-          </button>
+          </Button>
         </div>
       )}
       {statusNotice && !errorMsg && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-[#99F6E4] bg-[#F0FDFA] px-4 py-2.5 text-xs font-medium text-[#0F766E]">
+        <div className="flex items-center justify-between gap-3 rounded-[var(--radius-base)] border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] px-4 py-2.5 type-caption font-medium text-[var(--status-verified-fg)]">
           <span>{statusNotice}</span>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => setStatusNotice(null)}
-            className="text-[11px] font-semibold underline shrink-0"
+            className="text-[var(--status-verified-fg)]"
           >
             {locale === 'ar' ? 'إغلاق' : 'Dismiss'}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -531,39 +543,37 @@ export function CrmCustomersPage({
             {
               label: c.kpiTotal,
               value: String(snapshot.summary.totalCustomers),
-              tone: 'text-[#0F2942]',
+              tone: 'text-[var(--text-primary)]',
             },
             {
               label: c.kpiActive,
               value: String(snapshot.summary.activeCount),
-              tone: 'text-[#059669]',
+              tone: 'text-[var(--status-verified-fg)]',
             },
             {
               label: c.kpiOnHold,
               value: String(snapshot.summary.onHoldCount),
               tone:
                 snapshot.summary.onHoldCount > 0
-                  ? 'text-[#B91C1C]'
-                  : 'text-[#0F172A]',
+                  ? 'text-[var(--status-critical-fg)]'
+                  : 'text-[var(--text-primary)]',
             },
             {
               label: c.kpiExposure,
               value: formatUsd(snapshot.summary.totalCreditExposureUsd),
-              tone: 'text-[#0F2942]',
+              tone: 'text-[var(--text-primary)]',
             },
             {
               label: c.kpiCapacity,
               value: formatUsd(snapshot.summary.totalCreditCapacityUsd),
-              tone: 'text-[#0D9488]',
+              tone: 'text-[var(--primary)]',
             },
           ].map((k) => (
             <Card key={k.label}>
               <CardContent className="px-4 py-3.5">
-                <div className="text-[11px] font-medium text-[#64748B]">
-                  {k.label}
-                </div>
+                <div className="type-caption">{k.label}</div>
                 <div
-                  className={`mt-1 text-2xl font-bold tabular-nums tracking-tight ${k.tone}`}
+                  className={`mt-1 text-2xl font-semibold tabular-nums tracking-tight ${k.tone}`}
                 >
                   {k.value}
                 </div>
@@ -577,224 +587,169 @@ export function CrmCustomersPage({
       {showCreateForm && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">{c.createTitle}</CardTitle>
+            <CardTitle>{c.createTitle}</CardTitle>
           </CardHeader>
           <CardContent>
             <form
               onSubmit={handleCreateCustomer}
               className="grid grid-cols-1 gap-3 md:grid-cols-3"
             >
-              <div className="md:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-[#334155]">
-                  {c.legalNameLabel}
-                </label>
-                <input
+              <FormField
+                id="crm-legal-name"
+                label={c.legalNameLabel}
+                required
+                className="md:col-span-2"
+              >
+                <Input
                   type="text"
                   required
                   value={newLegalName}
                   onChange={(e) => setNewLegalName(e.target.value)}
                   placeholder={c.legalNamePlaceholder}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#334155]">
-                  {c.tradingNameLabel}
-                </label>
-                <input
+              </FormField>
+              <FormField id="crm-trading-name" label={c.tradingNameLabel}>
+                <Input
                   type="text"
                   value={newTradingName}
                   onChange={(e) => setNewTradingName(e.target.value)}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#334155]">
-                  {c.countryLabel}
-                </label>
-                <input
+              </FormField>
+              <FormField id="crm-country" label={c.countryLabel} required>
+                <Input
                   type="text"
                   required
                   value={newCountry}
                   onChange={(e) => setNewCountry(e.target.value)}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#334155]">
-                  {c.cityLabel}
-                </label>
-                <input
+              </FormField>
+              <FormField id="crm-city" label={c.cityLabel}>
+                <Input
                   type="text"
                   value={newCity}
                   onChange={(e) => setNewCity(e.target.value)}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#334155]">
-                  {c.buyerTypeLabel}
-                </label>
-                <input
+              </FormField>
+              <FormField id="crm-buyer-type" label={c.buyerTypeLabel}>
+                <Input
                   type="text"
                   value={newBuyerType}
                   onChange={(e) => setNewBuyerType(e.target.value)}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#334155]">
-                  {c.paymentTermLabel}
-                </label>
-                <select
+              </FormField>
+              <FormField id="crm-payment-term" label={c.paymentTermLabel}>
+                <Select
                   value={newPaymentTerm}
                   onChange={(e) =>
                     setNewPaymentTerm(e.target.value as PaymentTermCode)
                   }
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                 >
                   {PAYMENT_TERMS.map((pt) => (
                     <option key={pt} value={pt}>
                       {pt}
                     </option>
                   ))}
-                </select>
-              </div>
+                </Select>
+              </FormField>
               <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[#334155]">
-                    {c.incotermLabel}
-                  </label>
-                  <select
+                <FormField id="crm-incoterm" label={c.incotermLabel}>
+                  <Select
                     value={newIncoterm}
                     onChange={(e) =>
                       setNewIncoterm(e.target.value as IncotermCode)
                     }
-                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                   >
                     {INCOTERMS.map((inc) => (
                       <option key={inc} value={inc}>
                         {inc}
                       </option>
                     ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[#334155]">
-                    {c.currencyLabel}
-                  </label>
-                  <select
+                  </Select>
+                </FormField>
+                <FormField id="crm-currency" label={c.currencyLabel}>
+                  <Select
                     value={newCurrency}
                     onChange={(e) =>
                       setNewCurrency(
                         e.target.value as CrmCustomerAccount['preferredCurrency']
                       )
                     }
-                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                   >
                     {CURRENCIES.map((cur) => (
                       <option key={cur} value={cur}>
                         {cur}
                       </option>
                     ))}
-                  </select>
-                </div>
+                  </Select>
+                </FormField>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#334155]">
-                  {c.creditLimitLabel}
-                </label>
-                <input
+              <FormField id="crm-credit-limit" label={c.creditLimitLabel}>
+                <Input
                   type="number"
                   min={0}
                   value={newCreditLimit}
                   onChange={(e) => setNewCreditLimit(e.target.value)}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#334155]">
-                  {c.contactNameLabel}
-                </label>
-                <input
+              </FormField>
+              <FormField id="crm-contact-name" label={c.contactNameLabel}>
+                <Input
                   type="text"
                   value={newContactName}
                   onChange={(e) => setNewContactName(e.target.value)}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#334155]">
-                  {c.contactEmailLabel}
-                </label>
-                <input
+              </FormField>
+              <FormField id="crm-contact-email" label={c.contactEmailLabel}>
+                <Input
                   type="email"
                   value={newContactEmail}
                   onChange={(e) => setNewContactEmail(e.target.value)}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#334155]">
-                  {c.managerLabel}
-                </label>
-                <input
+              </FormField>
+              <FormField id="crm-manager" label={c.managerLabel}>
+                <Input
                   type="text"
                   value={newManager}
                   onChange={(e) => setNewManager(e.target.value)}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#334155]">
-                  {c.portNameLabel}
-                </label>
-                <input
+              </FormField>
+              <FormField id="crm-port-name" label={c.portNameLabel}>
+                <Input
                   type="text"
                   value={newPortName}
                   onChange={(e) => setNewPortName(e.target.value)}
                   placeholder="Port of Hamburg"
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#334155]">
-                  {c.unLocodeLabel}
-                </label>
-                <input
+              </FormField>
+              <FormField id="crm-unlocode" label={c.unLocodeLabel}>
+                <Input
                   type="text"
                   value={newUnLocode}
                   onChange={(e) => setNewUnLocode(e.target.value)}
                   placeholder="DEHAM"
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#334155]">
-                  {c.productsLabel}
-                </label>
-                <input
+              </FormField>
+              <FormField id="crm-products" label={c.productsLabel}>
+                <Input
                   type="text"
                   value={newProducts}
                   onChange={(e) => setNewProducts(e.target.value)}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                 />
-              </div>
-              <div className="md:col-span-3">
-                <label className="mb-1 block text-xs font-medium text-[#334155]">
-                  {c.notesLabel}
-                </label>
-                <input
+              </FormField>
+              <FormField
+                id="crm-notes"
+                label={c.notesLabel}
+                className="md:col-span-3"
+              >
+                <Input
                   type="text"
                   value={newNotes}
                   onChange={(e) => setNewNotes(e.target.value)}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                 />
-              </div>
+              </FormField>
               <div className="md:col-span-3 flex justify-end gap-2">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
                   onClick={() => setShowCreateForm(false)}
                 >
@@ -802,6 +757,7 @@ export function CrmCustomersPage({
                 </Button>
                 <Button
                   type="submit"
+                  variant="primary"
                   size="sm"
                   disabled={busyAction === 'create-customer'}
                 >
@@ -817,7 +773,7 @@ export function CrmCustomersPage({
 
       {/* Search & Status Filters */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] p-1">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-1">
           {(
             [
               { id: 'all', label: c.filterAll },
@@ -826,29 +782,26 @@ export function CrmCustomersPage({
               { id: 'seasonal_pause', label: c.filterPaused },
             ] as Array<{ id: AccountFilter; label: string }>
           ).map((tab) => (
-            <button
+            <Button
               key={tab.id}
               type="button"
+              size="sm"
+              variant={accountFilter === tab.id ? 'primary' : 'ghost'}
               onClick={() => setAccountFilter(tab.id)}
-              className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                accountFilter === tab.id
-                  ? 'bg-white text-[#0F2942] shadow-xs'
-                  : 'text-[#475569] hover:text-[#0F172A]'
-              }`}
             >
               {tab.label}
-            </button>
+            </Button>
           ))}
         </div>
 
         <div className="relative w-full md:w-80">
-          <Search className="pointer-events-none absolute top-1/2 start-3 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" />
-          <input
+          <Search className="pointer-events-none absolute top-1/2 start-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+          <Input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={c.searchPlaceholder}
-            className="w-full rounded-lg border border-[#CBD5E1] bg-white py-1.5 ps-8 pe-3 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0F2942] focus:outline-none"
+            className="ps-8"
           />
         </div>
       </div>
@@ -862,11 +815,10 @@ export function CrmCustomersPage({
               {filteredCustomers.length === 0 ? (
                 <EmptyState title={c.emptyCustomers} />
               ) : (
-                <div className="divide-y divide-[#E2E8F0]">
+                <div className="divide-y divide-[var(--border-subtle)]">
                   {filteredCustomers.map((cust) => {
                     const selected = activeCustomer?.id === cust.id;
-                    const linked =
-                      snapshot?.linkedInquiriesSummary[cust.id];
+                    const linked = snapshot?.linkedInquiriesSummary[cust.id];
                     const utilizationPct =
                       cust.creditLimitUsd > 0
                         ? Math.round(
@@ -879,44 +831,30 @@ export function CrmCustomersPage({
                         key={cust.id}
                         type="button"
                         onClick={() => setSelectedCustomerId(cust.id)}
-                        className={`w-full text-start p-4 transition-colors space-y-2 ${
-                          selected ? 'bg-[#F8FAFC]' : 'hover:bg-[#F8FAFC]/60'
+                        className={`w-full text-start p-4 transition-colors space-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
+                          selected
+                            ? 'bg-[var(--primary-tint)]'
+                            : 'hover:bg-[var(--bg-surface-muted)]'
                         }`}
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-mono font-semibold text-[#0F2942] tabular-nums">
+                        <div className="flex flex-wrap items-center justify-between gap-2 type-caption">
+                          <span className="font-mono font-semibold text-[var(--primary)] tabular-nums">
                             {cust.customerCode}
                           </span>
-                          <span
-                            className={`inline-flex items-center gap-1 font-semibold ${
-                              cust.status === 'credit_hold'
-                                ? 'text-[#B91C1C]'
-                                : cust.status === 'seasonal_pause'
-                                  ? 'text-[#B45309]'
-                                  : 'text-[#059669]'
-                            }`}
-                          >
-                            {cust.status === 'credit_hold' ? (
-                              <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-                            ) : cust.status === 'seasonal_pause' ? (
-                              <PauseCircle className="h-3.5 w-3.5 shrink-0" />
-                            ) : (
-                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                            )}
-                            <span>{statusLabel(cust.status)}</span>
-                          </span>
+                          <StatusBadge
+                            status={statusSemantic(cust.status)}
+                            label={statusLabel(cust.status)}
+                          />
                         </div>
 
-                        <div className="text-sm font-semibold text-[#0F172A]">
-                          {cust.tradingName}
-                        </div>
+                        <div className="type-section-title">{cust.tradingName}</div>
 
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#475569]">
+                        <div className="flex flex-wrap items-center gap-2 type-caption text-[var(--text-secondary)]">
                           <span>
                             {cust.city}, {cust.country}
                           </span>
                           <span>·</span>
-                          <span className="font-mono font-semibold text-[#0F2942]">
+                          <span className="font-mono font-semibold text-[var(--text-primary)]">
                             {cust.preferredIncoterm} / {cust.paymentTerm}
                           </span>
                           <span>·</span>
@@ -926,13 +864,13 @@ export function CrmCustomersPage({
                           </span>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 type-caption">
                           <span>
                             {cust.productFocus.slice(0, 3).join(', ') ||
                               cust.buyerType}
                           </span>
                           {linked && linked.inquiryCount > 0 && (
-                            <span className="font-mono font-semibold text-[#0D9488] tabular-nums">
+                            <span className="font-mono font-semibold text-[var(--primary)] tabular-nums">
                               {linked.inquiryCount} {c.linkedInquiriesCount}
                             </span>
                           )}
@@ -955,669 +893,643 @@ export function CrmCustomersPage({
               </CardContent>
             </Card>
           ) : (
-            <>
-              <Card>
-                <CardHeader>
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
-                        <span className="font-mono font-semibold text-[#0F2942]">
-                          {activeCustomer.customerCode}
-                        </span>
-                        <span>·</span>
-                        <span>{activeCustomer.buyerType}</span>
-                        {activeCustomer.isDemoData && (
-                          <>
-                            <span>·</span>
-                            <span className="font-medium text-[#B45309]">
-                              {c.demoRecordNotice}
-                            </span>
-                          </>
-                        )}
-                        {activeCustomer.dueDiligenceVerified && (
-                          <>
-                            <span>·</span>
-                            <span className="font-medium text-[#059669]">
-                              {c.verifiedDiligence}
-                            </span>
-                          </>
-                        )}
-                      </div>
-                      <CardTitle>{activeCustomer.legalName}</CardTitle>
-                      <CardDescription>
-                        {activeCustomer.city}, {activeCustomer.country} ·{' '}
-                        {c.managerLabel}: {activeCustomer.accountManager}
-                        {activeCustomer.sourceLeadCode && (
-                          <> · {locale === 'ar' ? 'المصدر' : 'Source'}: {activeCustomer.sourceLeadCode}</>
-                        )}
-                      </CardDescription>
-                    </div>
-
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={handleGenerateBrief}
-                      disabled={busyAction === 'ai-brief'}
-                      className="whitespace-nowrap shrink-0"
-                    >
-                      <Sparkles className="h-3.5 w-3.5 text-[#0D9488]" />
-                      <span>
-                        {busyAction === 'ai-brief'
-                          ? c.generatingBriefBtn
-                          : c.aiBriefBtn}
+            <Card>
+              <CardHeader>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2 type-caption">
+                      <span className="font-mono font-semibold text-[var(--primary)]">
+                        {activeCustomer.customerCode}
                       </span>
-                    </Button>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="space-y-4">
-                  {/* Live Linked Inquiries Strip */}
-                  {activeLinked && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-y border-[#E2E8F0] py-3 text-xs">
-                      <div className="flex flex-wrap items-center gap-4">
-                        <div>
-                          <span className="text-[#64748B]">
-                            {c.linkedInquiriesCount}:{' '}
-                          </span>
-                          <strong className="font-mono tabular-nums text-[#0F172A]">
-                            {activeLinked.inquiryCount}
-                          </strong>
-                        </div>
-                        <div>
-                          <span className="text-[#64748B]">
-                            {c.linkedApprovedCount}:{' '}
-                          </span>
-                          <strong className="font-mono tabular-nums text-[#059669]">
-                            {activeLinked.approvedQuotationCount}
-                          </strong>
-                        </div>
-                        <div>
-                          <span className="text-[#64748B]">
-                            {c.linkedApprovedValue}:{' '}
-                          </span>
-                          <strong className="font-mono tabular-nums text-[#0F2942]">
-                            {formatUsd(activeLinked.totalApprovedUsd)}
-                          </strong>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onNavigateModule('sales_export_orders')
-                          }
-                          className="inline-flex items-center gap-1 font-semibold text-[#0D9488] hover:underline whitespace-nowrap shrink-0"
-                        >
-                          <span>{c.openOrdersBtn}</span>
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onNavigateModule('lg_due_diligence')}
-                          className="inline-flex items-center gap-1 font-semibold text-[#0F2942] hover:underline whitespace-nowrap shrink-0"
-                        >
-                          <span>{c.openDiligenceBtn}</span>
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* AI Advisory Brief Box if generated */}
-                  {activeBrief && (
-                    <div className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-4 space-y-2 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 font-semibold text-[#0F2942]">
-                          <Bot className="h-4 w-4 text-[#0D9488]" />
-                          <span>{c.aiBriefTitle}</span>
-                        </div>
-                        <span className="font-mono text-[11px] text-[#64748B]">
-                          {activeBrief.providerLabel}
-                        </span>
-                      </div>
-                      <p className="text-[#0F172A] leading-relaxed">
-                        {activeBrief.summary}
-                      </p>
-                      <p className="text-[#475569]">
-                        <strong className="text-[#0F2942]">
-                          {c.paymentGuidanceLabel}:{' '}
-                        </strong>
-                        {activeBrief.paymentGuidance}
-                      </p>
-                      {activeBrief.nextActions.length > 0 && (
-                        <div>
-                          <div className="font-semibold text-[#0F2942] mb-1">
-                            {c.nextActionsLabel}
-                          </div>
-                          <ul className="list-disc ps-4 space-y-0.5 text-[#334155]">
-                            {activeBrief.nextActions.map((act, i) => (
-                              <li key={i}>{act}</li>
-                            ))}
-                          </ul>
-                        </div>
+                      <span>·</span>
+                      <span>{activeCustomer.buyerType}</span>
+                      {activeCustomer.isDemoData && (
+                        <StatusBadge
+                          status="review"
+                          label={c.demoRecordNotice}
+                        />
+                      )}
+                      {activeCustomer.dueDiligenceVerified && (
+                        <StatusBadge
+                          status="verified"
+                          label={c.verifiedDiligence}
+                        />
                       )}
                     </div>
-                  )}
-
-                  {/* Account Detail Sub-Tabs */}
-                  <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] p-1">
-                    {(
-                      [
-                        { id: 'overview', label: c.tabOverview },
-                        {
-                          id: 'contacts',
-                          label: `${c.tabContacts} (${activeCustomer.contacts.length})`,
-                        },
-                        {
-                          id: 'ports',
-                          label: `${c.tabPorts} (${activeCustomer.destinationPorts.length})`,
-                        },
-                        {
-                          id: 'activity',
-                          label: `${c.tabActivity} (${customerActivities.length})`,
-                        },
-                      ] as Array<{ id: DetailTab; label: string }>
-                    ).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setDetailTab(tab.id)}
-                        className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold ${
-                          detailTab === tab.id
-                            ? 'bg-white text-[#0F2942] shadow-xs'
-                            : 'text-[#475569] hover:text-[#0F172A]'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
+                    <CardTitle>{activeCustomer.legalName}</CardTitle>
+                    <CardDescription>
+                      {activeCustomer.city}, {activeCustomer.country} ·{' '}
+                      {c.managerLabel}: {activeCustomer.accountManager}
+                      {activeCustomer.sourceLeadCode && (
+                        <>
+                          {' '}
+                          · {locale === 'ar' ? 'المصدر' : 'Source'}:{' '}
+                          {activeCustomer.sourceLeadCode}
+                        </>
+                      )}
+                    </CardDescription>
                   </div>
 
-                  {/* TAB: COMMERCIAL TERMS & CREDIT GOVERNANCE */}
-                  {detailTab === 'overview' && (
-                    <div className="space-y-5">
-                      <form
-                        onSubmit={handleSaveTerms}
-                        className="grid grid-cols-1 gap-3 sm:grid-cols-2"
-                      >
-                        <div className="sm:col-span-2 text-xs font-semibold text-[#0F2942]">
-                          {c.editTermsTitle}
-                        </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleGenerateBrief}
+                    disabled={busyAction === 'ai-brief'}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" />
+                    <span>
+                      {busyAction === 'ai-brief'
+                        ? c.generatingBriefBtn
+                        : c.aiBriefBtn}
+                    </span>
+                  </Button>
+                </div>
+              </CardHeader>
 
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-[#334155]">
-                            {locale === 'ar' ? 'الحالة' : 'Status'}
-                          </label>
-                          <select
-                            value={editStatus}
+              <CardContent className="space-y-4">
+                {/* Live Linked Inquiries Strip */}
+                {activeLinked && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-y border-[var(--border-subtle)] py-3 type-caption">
+                    <div className="flex flex-wrap items-center gap-4">
+                      <div>
+                        <span>{c.linkedInquiriesCount}: </span>
+                        <strong className="font-mono tabular-nums text-[var(--text-primary)]">
+                          {activeLinked.inquiryCount}
+                        </strong>
+                      </div>
+                      <div>
+                        <span>{c.linkedApprovedCount}: </span>
+                        <strong className="font-mono tabular-nums text-[var(--status-verified-fg)]">
+                          {activeLinked.approvedQuotationCount}
+                        </strong>
+                      </div>
+                      <div>
+                        <span>{c.linkedApprovedValue}: </span>
+                        <strong className="font-mono tabular-nums text-[var(--text-primary)]">
+                          {formatUsd(activeLinked.totalApprovedUsd)}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => onNavigateModule('sales_export_orders')}
+                      >
+                        <span>{c.openOrdersBtn}</span>
+                        <ArrowUpRight className="h-3.5 w-3.5 rtl:-scale-x-100" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => onNavigateModule('lg_due_diligence')}
+                      >
+                        <span>{c.openDiligenceBtn}</span>
+                        <ArrowUpRight className="h-3.5 w-3.5 rtl:-scale-x-100" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Quiet AI Advisory Brief Card */}
+                {activeBrief && (
+                  <div className="rounded-[var(--radius-base)] border border-[var(--primary-tint-border)] bg-[var(--primary-tint)] p-4 space-y-2 type-caption">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+                        <Bot className="h-4 w-4 text-[var(--primary)]" />
+                        <span>{c.aiBriefTitle}</span>
+                        <StatusBadge
+                          status="suggestion"
+                          label={locale === 'ar' ? 'اقتراح' : 'Suggestion'}
+                        />
+                      </div>
+                      <span className="font-mono">{activeBrief.providerLabel}</span>
+                    </div>
+                    <p className="text-[var(--text-primary)] leading-relaxed">
+                      {activeBrief.summary}
+                    </p>
+                    <p className="text-[var(--text-secondary)]">
+                      <strong className="text-[var(--text-primary)]">
+                        {c.paymentGuidanceLabel}:{' '}
+                      </strong>
+                      {activeBrief.paymentGuidance}
+                    </p>
+                    {activeBrief.nextActions.length > 0 && (
+                      <div>
+                        <div className="font-semibold text-[var(--text-primary)] mb-1">
+                          {c.nextActionsLabel}
+                        </div>
+                        <ul className="list-disc ps-4 space-y-0.5 text-[var(--text-secondary)]">
+                          {activeBrief.nextActions.map((act, i) => (
+                            <li key={i}>{act}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Account Detail Sub-Tabs */}
+                <TabsBar
+                  ariaLabel={activeCustomer.legalName}
+                  activeId={detailTab}
+                  onChange={setDetailTab}
+                  items={[
+                    { id: 'overview', label: c.tabOverview },
+                    {
+                      id: 'contacts',
+                      label: c.tabContacts,
+                      count: activeCustomer.contacts.length,
+                    },
+                    {
+                      id: 'ports',
+                      label: c.tabPorts,
+                      count: activeCustomer.destinationPorts.length,
+                    },
+                    {
+                      id: 'activity',
+                      label: c.tabActivity,
+                      count: customerActivities.length,
+                    },
+                  ]}
+                />
+
+                {/* TAB: COMMERCIAL TERMS & CREDIT GOVERNANCE */}
+                {detailTab === 'overview' && (
+                  <div className="space-y-5">
+                    <form
+                      onSubmit={handleSaveTerms}
+                      className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                    >
+                      <div className="sm:col-span-2 type-caption font-semibold text-[var(--text-primary)]">
+                        {c.editTermsTitle}
+                      </div>
+
+                      <FormField
+                        id="crm-edit-status"
+                        label={locale === 'ar' ? 'الحالة' : 'Status'}
+                      >
+                        <Select
+                          value={editStatus}
+                          onChange={(e) =>
+                            setEditStatus(
+                              e.target.value as CustomerAccountStatus
+                            )
+                          }
+                        >
+                          <option value="active">{c.statusActive}</option>
+                          <option value="credit_hold">{c.statusCreditHold}</option>
+                          <option value="seasonal_pause">
+                            {c.statusSeasonalPause}
+                          </option>
+                          <option value="archived">{c.statusArchived}</option>
+                        </Select>
+                      </FormField>
+
+                      <FormField
+                        id="crm-edit-payment-term"
+                        label={c.paymentTermLabel}
+                      >
+                        <Select
+                          value={editPaymentTerm}
+                          onChange={(e) =>
+                            setEditPaymentTerm(
+                              e.target.value as PaymentTermCode
+                            )
+                          }
+                        >
+                          {PAYMENT_TERMS.map((pt) => (
+                            <option key={pt} value={pt}>
+                              {pt}
+                            </option>
+                          ))}
+                        </Select>
+                      </FormField>
+
+                      <FormField
+                        id="crm-edit-incoterm"
+                        label={c.incotermLabel}
+                      >
+                        <Select
+                          value={editIncoterm}
+                          onChange={(e) =>
+                            setEditIncoterm(e.target.value as IncotermCode)
+                          }
+                        >
+                          {INCOTERMS.map((inc) => (
+                            <option key={inc} value={inc}>
+                              {inc}
+                            </option>
+                          ))}
+                        </Select>
+                      </FormField>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <FormField
+                          id="crm-edit-currency"
+                          label={c.currencyLabel}
+                        >
+                          <Select
+                            value={editCurrency}
                             onChange={(e) =>
-                              setEditStatus(
-                                e.target.value as CustomerAccountStatus
+                              setEditCurrency(
+                                e.target
+                                  .value as CrmCustomerAccount['preferredCurrency']
                               )
                             }
-                            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
                           >
-                            <option value="active">{c.statusActive}</option>
-                            <option value="credit_hold">
-                              {c.statusCreditHold}
-                            </option>
-                            <option value="seasonal_pause">
-                              {c.statusSeasonalPause}
-                            </option>
-                            <option value="archived">{c.statusArchived}</option>
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-[#334155]">
-                            {c.paymentTermLabel}
-                          </label>
-                          <select
-                            value={editPaymentTerm}
-                            onChange={(e) =>
-                              setEditPaymentTerm(
-                                e.target.value as PaymentTermCode
-                              )
-                            }
-                            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
-                          >
-                            {PAYMENT_TERMS.map((pt) => (
-                              <option key={pt} value={pt}>
-                                {pt}
+                            {CURRENCIES.map((cur) => (
+                              <option key={cur} value={cur}>
+                                {cur}
                               </option>
                             ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-[#334155]">
-                            {c.incotermLabel}
-                          </label>
-                          <select
-                            value={editIncoterm}
-                            onChange={(e) =>
-                              setEditIncoterm(e.target.value as IncotermCode)
-                            }
-                            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
-                          >
-                            {INCOTERMS.map((inc) => (
-                              <option key={inc} value={inc}>
-                                {inc}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="mb-1 block text-xs font-medium text-[#334155]">
-                              {c.currencyLabel}
-                            </label>
-                            <select
-                              value={editCurrency}
-                              onChange={(e) =>
-                                setEditCurrency(
-                                  e.target
-                                    .value as CrmCustomerAccount['preferredCurrency']
-                                )
-                              }
-                              className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
-                            >
-                              {CURRENCIES.map((cur) => (
-                                <option key={cur} value={cur}>
-                                  {cur}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div>
-                            <label className="mb-1 block text-xs font-medium text-[#334155]">
-                              {c.creditLimitLabel}
-                            </label>
-                            <input
-                              type="number"
-                              min={0}
-                              value={editCreditLimit}
-                              onChange={(e) =>
-                                setEditCreditLimit(e.target.value)
-                              }
-                              className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-mono tabular-nums text-[#0F172A]"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="sm:col-span-2">
-                          <label className="mb-1 block text-xs font-medium text-[#334155]">
-                            {c.notesLabel}
-                          </label>
-                          <textarea
-                            rows={2}
-                            value={editNotes}
-                            onChange={(e) => setEditNotes(e.target.value)}
-                            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
-                          />
-                        </div>
-
-                        <div className="sm:col-span-2 flex justify-between items-center text-xs text-[#64748B]">
-                          <span>
-                            {locale === 'ar' ? 'الشهادات المطلوبة:' : 'Required Certs:'}{' '}
-                            <strong className="text-[#0F172A]">
-                              {activeCustomer.requiredCertifications.join(', ')}
-                            </strong>
-                          </span>
-                          <Button
-                            type="submit"
-                            size="sm"
-                            disabled={busyAction === 'save-terms'}
-                          >
-                            {c.saveTermsBtn}
-                          </Button>
-                        </div>
-                      </form>
-
-                      {/* Credit Limit Workflow Escalation Bridge */}
-                      <form
-                        onSubmit={handleStageCreditReview}
-                        className="border-t border-[#E2E8F0] pt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"
-                      >
-                        <div className="sm:col-span-2 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 text-xs font-semibold text-[#0F2942]">
-                            <CreditCard className="h-4 w-4 text-[#0D9488]" />
-                            <span>{c.stageCreditTitle}</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => onNavigateModule('tasks_approvals')}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0D9488] hover:underline whitespace-nowrap shrink-0"
-                          >
-                            <span>{c.openTasksBtn}</span>
-                            <ArrowUpRight className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-[#334155]">
-                            {c.proposedCreditLabel}
-                          </label>
-                          <input
+                          </Select>
+                        </FormField>
+                        <FormField
+                          id="crm-edit-credit-limit"
+                          label={c.creditLimitLabel}
+                        >
+                          <Input
                             type="number"
                             min={0}
-                            required
-                            value={proposedCreditUsd}
-                            onChange={(e) =>
-                              setProposedCreditUsd(e.target.value)
-                            }
-                            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-mono tabular-nums text-[#0F172A]"
+                            value={editCreditLimit}
+                            onChange={(e) => setEditCreditLimit(e.target.value)}
+                            className="font-mono tabular-nums"
                           />
-                        </div>
-
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-[#334155]">
-                            {c.justificationLabel}
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={creditJustification}
-                            onChange={(e) =>
-                              setCreditJustification(e.target.value)
-                            }
-                            placeholder="Seasonal citrus program volume expansion..."
-                            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
-                          />
-                        </div>
-
-                        <div className="sm:col-span-2 flex justify-end">
-                          <Button
-                            type="submit"
-                            variant="outline"
-                            size="sm"
-                            disabled={busyAction === 'stage-credit'}
-                          >
-                            {c.stageCreditBtn}
-                          </Button>
-                        </div>
-                      </form>
-                    </div>
-                  )}
-
-                  {/* TAB: BUYER CONTACTS */}
-                  {detailTab === 'contacts' && (
-                    <div className="space-y-4">
-                      <div className="divide-y divide-[#E2E8F0] border-y border-[#E2E8F0]">
-                        {activeCustomer.contacts.length === 0 ? (
-                          <div className="py-4 text-xs text-[#64748B]">
-                            {locale === 'ar' ? 'لا توجد جهات اتصال مسجلة بعد.' : 'No contacts recorded yet.'}
-                          </div>
-                        ) : (
-                          activeCustomer.contacts.map((cnt) => (
-                            <div
-                              key={cnt.id}
-                              className="py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
-                            >
-                              <div>
-                                <div className="font-semibold text-[#0F172A]">
-                                  {cnt.fullName}{' '}
-                                  {cnt.isPrimary && (
-                                    <span className="font-mono text-[11px] text-[#0D9488]">
-                                      · {locale === 'ar' ? 'رئيسي' : 'Primary'}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="text-[#475569]">
-                                  {cnt.roleTitle} · {cnt.receivingRole}
-                                </div>
-                              </div>
-                              <div className="text-end font-mono text-[11px] text-[#475569]">
-                                <div>{cnt.email || '—'}</div>
-                                <div>{cnt.phone || '—'}</div>
-                              </div>
-                            </div>
-                          ))
-                        )}
+                        </FormField>
                       </div>
 
-                      <form
-                        onSubmit={handleAddContact}
-                        className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                      <FormField
+                        id="crm-edit-notes"
+                        label={c.notesLabel}
+                        className="sm:col-span-2"
                       >
-                        <div className="sm:col-span-2 flex items-center gap-2 text-xs font-semibold text-[#0F2942]">
-                          <UserPlus className="h-4 w-4 text-[#0D9488]" />
-                          <span>{c.addContactTitle}</span>
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-[#334155]">
-                            {c.contactNameLabel}
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={contactFullName}
-                            onChange={(e) => setContactFullName(e.target.value)}
-                            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-[#334155]">
-                            {c.contactRoleTitleLabel}
-                          </label>
-                          <input
-                            type="text"
-                            value={contactRoleTitle}
-                            onChange={(e) =>
-                              setContactRoleTitle(e.target.value)
-                            }
-                            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-[#334155]">
-                            {c.contactEmailLabel}
-                          </label>
-                          <input
-                            type="email"
-                            value={contactEmail}
-                            onChange={(e) => setContactEmail(e.target.value)}
-                            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
-                          />
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="mb-1 block text-xs font-medium text-[#334155]">
-                              {c.contactPhoneLabel}
-                            </label>
-                            <input
-                              type="text"
-                              value={contactPhone}
-                              onChange={(e) => setContactPhone(e.target.value)}
-                              className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
-                            />
-                          </div>
-                          <div>
-                            <label className="mb-1 block text-xs font-medium text-[#334155]">
-                              {c.contactScopeLabel}
-                            </label>
-                            <select
-                              value={contactScope}
-                              onChange={(e) =>
-                                setContactScope(
-                                  e.target
-                                    .value as CrmCustomerContact['receivingRole']
-                                )
-                              }
-                              className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
-                            >
-                              <option value="commercial">commercial</option>
-                              <option value="logistics">logistics</option>
-                              <option value="finance">finance</option>
-                              <option value="qc">qc</option>
-                            </select>
-                          </div>
-                        </div>
-                        <div className="sm:col-span-2 flex items-center justify-between gap-2">
-                          <label className="inline-flex items-center gap-2 text-xs text-[#334155]">
-                            <input
-                              type="checkbox"
-                              checked={contactPrimary}
-                              onChange={(e) =>
-                                setContactPrimary(e.target.checked)
-                              }
-                            />
-                            <span>{c.makePrimaryLabel}</span>
-                          </label>
-                          <Button
-                            type="submit"
-                            size="sm"
-                            disabled={busyAction === 'add-contact'}
-                          >
-                            {c.addContactBtn}
-                          </Button>
-                        </div>
-                      </form>
-                    </div>
-                  )}
+                        <textarea
+                          rows={2}
+                          value={editNotes}
+                          onChange={(e) => setEditNotes(e.target.value)}
+                          className={textareaClass}
+                        />
+                      </FormField>
 
-                  {/* TAB: DESTINATION PORTS */}
-                  {detailTab === 'ports' && (
-                    <div className="space-y-4">
-                      <div className="divide-y divide-[#E2E8F0] border-y border-[#E2E8F0]">
-                        {activeCustomer.destinationPorts.length === 0 ? (
-                          <div className="py-4 text-xs text-[#64748B]">
-                            {locale === 'ar' ? 'لم تُضف موانئ وصول بعد.' : 'No destination ports added yet.'}
-                          </div>
-                        ) : (
-                          activeCustomer.destinationPorts.map((prt) => (
-                            <div
-                              key={prt.id}
-                              className="py-3 space-y-1 text-xs"
-                            >
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 font-semibold text-[#0F172A]">
-                                  <Anchor className="h-3.5 w-3.5 text-[#0F2942]" />
-                                  <span>{prt.portName}</span>
-                                </div>
-                                <span className="font-mono font-semibold text-[#0D9488]">
-                                  {prt.unLocode} · {prt.preferredTransport}
-                                </span>
-                              </div>
-                              {prt.customsBrokerNote && (
-                                <p className="text-[#475569]">
-                                  {prt.customsBrokerNote}
-                                </p>
-                              )}
-                            </div>
-                          ))
-                        )}
+                      <div className="sm:col-span-2 flex justify-between items-center type-caption">
+                        <span>
+                          {locale === 'ar'
+                            ? 'الشهادات المطلوبة:'
+                            : 'Required Certs:'}{' '}
+                          <strong className="text-[var(--text-primary)]">
+                            {activeCustomer.requiredCertifications.join(', ')}
+                          </strong>
+                        </span>
+                        <Button
+                          type="submit"
+                          variant="primary"
+                          size="sm"
+                          disabled={busyAction === 'save-terms'}
+                        >
+                          {c.saveTermsBtn}
+                        </Button>
+                      </div>
+                    </form>
+
+                    {/* Credit Limit Workflow Escalation Bridge */}
+                    <form
+                      onSubmit={handleStageCreditReview}
+                      className="border-t border-[var(--border-subtle)] pt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"
+                    >
+                      <div className="sm:col-span-2 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 type-caption font-semibold text-[var(--text-primary)]">
+                          <CreditCard className="h-4 w-4 text-[var(--primary)]" />
+                          <span>{c.stageCreditTitle}</span>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => onNavigateModule('tasks_approvals')}
+                        >
+                          <span>{c.openTasksBtn}</span>
+                          <ArrowUpRight className="h-3.5 w-3.5 rtl:-scale-x-100" />
+                        </Button>
                       </div>
 
-                      <form
-                        onSubmit={handleAddPort}
-                        className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+                      <FormField
+                        id="crm-proposed-credit"
+                        label={c.proposedCreditLabel}
+                        required
                       >
-                        <div className="sm:col-span-3 flex items-center gap-2 text-xs font-semibold text-[#0F2942]">
-                          <Globe className="h-4 w-4 text-[#0D9488]" />
-                          <span>{c.addPortTitle}</span>
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-[#334155]">
-                            {c.portNameLabel}
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={portName}
-                            onChange={(e) => setPortName(e.target.value)}
-                            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-[#334155]">
-                            {c.unLocodeLabel}
-                          </label>
-                          <input
-                            type="text"
-                            value={portLocode}
-                            onChange={(e) => setPortLocode(e.target.value)}
-                            placeholder="NLRTM"
-                            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-mono text-[#0F172A]"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-xs font-medium text-[#334155]">
-                            {c.transportLabel}
-                          </label>
-                          <select
-                            value={portTransport}
-                            onChange={(e) =>
-                              setPortTransport(
-                                e.target
-                                  .value as CrmDestinationPort['preferredTransport']
-                              )
-                            }
-                            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
-                          >
-                            <option value="sea_reefer">
-                              {c.transportSea}
-                            </option>
-                            <option value="air_cargo">{c.transportAir}</option>
-                            <option value="land_truck">
-                              {c.transportLand}
-                            </option>
-                          </select>
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="mb-1 block text-xs font-medium text-[#334155]">
-                            {c.brokerNoteLabel}
-                          </label>
-                          <input
-                            type="text"
-                            value={portBrokerNote}
-                            onChange={(e) => setPortBrokerNote(e.target.value)}
-                            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A]"
-                          />
-                        </div>
-                        <div className="flex items-end justify-end">
-                          <Button
-                            type="submit"
-                            size="sm"
-                            disabled={busyAction === 'add-port'}
-                          >
-                            {c.addPortBtn}
-                          </Button>
-                        </div>
-                      </form>
-                    </div>
-                  )}
+                        <Input
+                          type="number"
+                          min={0}
+                          required
+                          value={proposedCreditUsd}
+                          onChange={(e) => setProposedCreditUsd(e.target.value)}
+                          className="font-mono tabular-nums"
+                        />
+                      </FormField>
 
-                  {/* TAB: ACCOUNT ACTIVITY LEDGER */}
-                  {detailTab === 'activity' && (
-                    <div className="divide-y divide-[#E2E8F0] border-y border-[#E2E8F0]">
-                      {customerActivities.length === 0 ? (
-                        <div className="py-4 text-xs text-[#64748B]">
-                          {locale === 'ar' ? 'لا توجد قيود نشاط مسجلة لهذا الحساب.' : 'No account ledger entries recorded yet.'}
+                      <FormField
+                        id="crm-credit-justification"
+                        label={c.justificationLabel}
+                        required
+                      >
+                        <Input
+                          type="text"
+                          required
+                          value={creditJustification}
+                          onChange={(e) =>
+                            setCreditJustification(e.target.value)
+                          }
+                          placeholder="Seasonal citrus program volume expansion..."
+                        />
+                      </FormField>
+
+                      <div className="sm:col-span-2 flex justify-end">
+                        <Button
+                          type="submit"
+                          variant="secondary"
+                          size="sm"
+                          disabled={busyAction === 'stage-credit'}
+                        >
+                          {c.stageCreditBtn}
+                        </Button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {/* TAB: BUYER CONTACTS */}
+                {detailTab === 'contacts' && (
+                  <div className="space-y-4">
+                    <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
+                      {activeCustomer.contacts.length === 0 ? (
+                        <div className="py-4 type-caption">
+                          {locale === 'ar'
+                            ? 'لا توجد جهات اتصال مسجلة بعد.'
+                            : 'No contacts recorded yet.'}
                         </div>
                       ) : (
-                        customerActivities.map((act) => (
-                          <div key={act.id} className="py-3 space-y-1 text-xs">
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-[#64748B]">
-                              <span className="font-semibold text-[#0F2942]">
-                                {act.actor} · {act.eventType}
-                              </span>
-                              <span className="font-mono tabular-nums text-[11px]">
-                                {act.timestampIso.slice(0, 16).replace('T', ' ')}
-                              </span>
+                        activeCustomer.contacts.map((cnt) => (
+                          <div
+                            key={cnt.id}
+                            className="py-3 flex flex-wrap items-center justify-between gap-2 type-caption"
+                          >
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2 font-semibold text-[var(--text-primary)]">
+                                <span>{cnt.fullName}</span>
+                                {cnt.isPrimary && (
+                                  <StatusBadge
+                                    status="verified"
+                                    label={locale === 'ar' ? 'رئيسي' : 'Primary'}
+                                    showIcon={false}
+                                  />
+                                )}
+                              </div>
+                              <div className="text-[var(--text-secondary)]">
+                                {cnt.roleTitle} · {cnt.receivingRole}
+                              </div>
                             </div>
-                            <p className="text-[#0F172A]">{act.summary}</p>
+                            <div className="text-end font-mono text-[var(--text-secondary)]">
+                              <div>{cnt.email || '—'}</div>
+                              <div>{cnt.phone || '—'}</div>
+                            </div>
                           </div>
                         ))
                       )}
                     </div>
-                  )}
-                </CardContent>
-              </Card>
-            </>
+
+                    <form
+                      onSubmit={handleAddContact}
+                      className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                    >
+                      <div className="sm:col-span-2 flex items-center gap-2 type-caption font-semibold text-[var(--text-primary)]">
+                        <UserPlus className="h-4 w-4 text-[var(--primary)]" />
+                        <span>{c.addContactTitle}</span>
+                      </div>
+                      <FormField
+                        id="crm-contact-fullname"
+                        label={c.contactNameLabel}
+                        required
+                      >
+                        <Input
+                          type="text"
+                          required
+                          value={contactFullName}
+                          onChange={(e) => setContactFullName(e.target.value)}
+                        />
+                      </FormField>
+                      <FormField
+                        id="crm-contact-role-title"
+                        label={c.contactRoleTitleLabel}
+                      >
+                        <Input
+                          type="text"
+                          value={contactRoleTitle}
+                          onChange={(e) => setContactRoleTitle(e.target.value)}
+                        />
+                      </FormField>
+                      <FormField
+                        id="crm-contact-email-input"
+                        label={c.contactEmailLabel}
+                      >
+                        <Input
+                          type="email"
+                          value={contactEmail}
+                          onChange={(e) => setContactEmail(e.target.value)}
+                        />
+                      </FormField>
+                      <div className="grid grid-cols-2 gap-2">
+                        <FormField
+                          id="crm-contact-phone-input"
+                          label={c.contactPhoneLabel}
+                        >
+                          <Input
+                            type="text"
+                            value={contactPhone}
+                            onChange={(e) => setContactPhone(e.target.value)}
+                          />
+                        </FormField>
+                        <FormField
+                          id="crm-contact-scope-select"
+                          label={c.contactScopeLabel}
+                        >
+                          <Select
+                            value={contactScope}
+                            onChange={(e) =>
+                              setContactScope(
+                                e.target
+                                  .value as CrmCustomerContact['receivingRole']
+                              )
+                            }
+                          >
+                            <option value="commercial">commercial</option>
+                            <option value="logistics">logistics</option>
+                            <option value="finance">finance</option>
+                            <option value="qc">qc</option>
+                          </Select>
+                        </FormField>
+                      </div>
+                      <div className="sm:col-span-2 flex items-center justify-between gap-2">
+                        <label className="inline-flex items-center gap-2 type-caption text-[var(--text-secondary)]">
+                          <input
+                            type="checkbox"
+                            checked={contactPrimary}
+                            onChange={(e) =>
+                              setContactPrimary(e.target.checked)
+                            }
+                            className="h-4 w-4 accent-[var(--primary)]"
+                          />
+                          <span>{c.makePrimaryLabel}</span>
+                        </label>
+                        <Button
+                          type="submit"
+                          variant="secondary"
+                          size="sm"
+                          disabled={busyAction === 'add-contact'}
+                        >
+                          {c.addContactBtn}
+                        </Button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {/* TAB: DESTINATION PORTS */}
+                {detailTab === 'ports' && (
+                  <div className="space-y-4">
+                    <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
+                      {activeCustomer.destinationPorts.length === 0 ? (
+                        <div className="py-4 type-caption">
+                          {locale === 'ar'
+                            ? 'لم تُضف موانئ وصول بعد.'
+                            : 'No destination ports added yet.'}
+                        </div>
+                      ) : (
+                        activeCustomer.destinationPorts.map((prt) => (
+                          <div key={prt.id} className="py-3 space-y-1 type-caption">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+                                <Anchor className="h-3.5 w-3.5 text-[var(--primary)]" />
+                                <span>{prt.portName}</span>
+                              </div>
+                              <span className="font-mono font-semibold text-[var(--primary)]">
+                                {prt.unLocode} · {prt.preferredTransport}
+                              </span>
+                            </div>
+                            {prt.customsBrokerNote && (
+                              <p className="text-[var(--text-secondary)]">
+                                {prt.customsBrokerNote}
+                              </p>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    <form
+                      onSubmit={handleAddPort}
+                      className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+                    >
+                      <div className="sm:col-span-3 flex items-center gap-2 type-caption font-semibold text-[var(--text-primary)]">
+                        <Globe className="h-4 w-4 text-[var(--primary)]" />
+                        <span>{c.addPortTitle}</span>
+                      </div>
+                      <FormField
+                        id="crm-add-port-name"
+                        label={c.portNameLabel}
+                        required
+                      >
+                        <Input
+                          type="text"
+                          required
+                          value={portName}
+                          onChange={(e) => setPortName(e.target.value)}
+                        />
+                      </FormField>
+                      <FormField id="crm-add-port-locode" label={c.unLocodeLabel}>
+                        <Input
+                          type="text"
+                          value={portLocode}
+                          onChange={(e) => setPortLocode(e.target.value)}
+                          placeholder="NLRTM"
+                          className="font-mono"
+                        />
+                      </FormField>
+                      <FormField
+                        id="crm-add-port-transport"
+                        label={c.transportLabel}
+                      >
+                        <Select
+                          value={portTransport}
+                          onChange={(e) =>
+                            setPortTransport(
+                              e.target
+                                .value as CrmDestinationPort['preferredTransport']
+                            )
+                          }
+                        >
+                          <option value="sea_reefer">{c.transportSea}</option>
+                          <option value="air_cargo">{c.transportAir}</option>
+                          <option value="land_truck">{c.transportLand}</option>
+                        </Select>
+                      </FormField>
+                      <FormField
+                        id="crm-add-port-broker"
+                        label={c.brokerNoteLabel}
+                        className="sm:col-span-2"
+                      >
+                        <Input
+                          type="text"
+                          value={portBrokerNote}
+                          onChange={(e) => setPortBrokerNote(e.target.value)}
+                        />
+                      </FormField>
+                      <div className="flex items-end justify-end">
+                        <Button
+                          type="submit"
+                          variant="secondary"
+                          size="sm"
+                          disabled={busyAction === 'add-port'}
+                        >
+                          {c.addPortBtn}
+                        </Button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {/* TAB: ACCOUNT ACTIVITY LEDGER */}
+                {detailTab === 'activity' && (
+                  <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
+                    {customerActivities.length === 0 ? (
+                      <div className="py-4 type-caption">
+                        {locale === 'ar'
+                          ? 'لا توجد قيود نشاط مسجلة لهذا الحساب.'
+                          : 'No account ledger entries recorded yet.'}
+                      </div>
+                    ) : (
+                      customerActivities.map((act) => (
+                        <div key={act.id} className="py-3 space-y-1 type-caption">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-[var(--primary)]">
+                              {act.actor} · {act.eventType}
+                            </span>
+                            <span className="font-mono tabular-nums">
+                              {act.timestampIso.slice(0, 16).replace('T', ' ')}
+                            </span>
+                          </div>
+                          <p className="text-[var(--text-primary)]">{act.summary}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           )}
         </div>
       </div>

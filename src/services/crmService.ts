@@ -1,3 +1,4 @@
+import { companyFetch } from './companyContext';
 import { DataClassificationMode } from '../types/hermes';
 import {
   CrmAccountBrief,
@@ -22,7 +23,7 @@ async function handleJsonResponse<T>(res: Response): Promise<T> {
 }
 
 export async function fetchCrmCustomersSnapshot(): Promise<CrmCustomersSnapshot> {
-  const res = await fetch('/api/crm/customers');
+  const res = await companyFetch('/api/crm/customers');
   return handleJsonResponse<CrmCustomersSnapshot>(res);
 }
 
@@ -44,7 +45,7 @@ export async function createCrmCustomerRequest(input: {
   unLocode?: string;
   notes?: string;
 }): Promise<{ customer: CrmCustomerAccount; snapshot: CrmCustomersSnapshot }> {
-  const res = await fetch('/api/crm/customers', {
+  const res = await companyFetch('/api/crm/customers', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -75,7 +76,7 @@ export async function convertLeadToCrmCustomerRequest(input: {
   };
   portName?: string;
 }): Promise<{ customer: CrmCustomerAccount; snapshot: CrmCustomersSnapshot }> {
-  const res = await fetch('/api/crm/customers/convert-lead', {
+  const res = await companyFetch('/api/crm/customers/convert-lead', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -99,7 +100,7 @@ export async function updateCrmCustomerRequest(
     notes?: string;
   }
 ): Promise<CrmCustomersSnapshot> {
-  const res = await fetch(`/api/crm/customers/${encodeURIComponent(customerId)}`, {
+  const res = await companyFetch(`/api/crm/customers/${encodeURIComponent(customerId)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
@@ -118,7 +119,7 @@ export async function addCustomerContactRequest(
     isPrimary?: boolean;
   }
 ): Promise<CrmCustomersSnapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/crm/customers/${encodeURIComponent(customerId)}/contacts`,
     {
       method: 'POST',
@@ -139,7 +140,7 @@ export async function addCustomerPortRequest(
     customsBrokerNote?: string;
   }
 ): Promise<CrmCustomersSnapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/crm/customers/${encodeURIComponent(customerId)}/ports`,
     {
       method: 'POST',
@@ -158,7 +159,7 @@ export async function stageCustomerCreditReviewRequest(
     justification: string;
   }
 ): Promise<CrmCustomersSnapshot> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/crm/customers/${encodeURIComponent(customerId)}/stage-credit-review`,
     {
       method: 'POST',
@@ -173,7 +174,7 @@ export async function generateCrmCustomerBriefRequest(
   customerId: string,
   dataScope: DataClassificationMode
 ): Promise<CrmAccountBrief> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/crm/customers/${encodeURIComponent(customerId)}/brief`,
     {
       method: 'POST',

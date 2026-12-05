@@ -2,6 +2,7 @@ import { CalendarRange, Info, Plus, X } from 'lucide-react';
 import * as React from 'react';
 import { useMemo, useState } from 'react';
 import { getTranslations } from '../../i18n';
+import { getActiveCompanyId } from '../../services/companyContext';
 import { ProductCatalogState } from '../../services/productCatalogService';
 import { Locale } from '../../types/domain';
 import { ModuleId } from '../../types/navigation';
@@ -70,8 +71,8 @@ export function SeasonalityCalendarPage({
     }
     onAddSeason({
       id: `sn-${Date.now()}`,
-      tenantId: 'tenant-nile-delta',
-      erpCompanyId: 'comp-egypt-hq',
+      tenantId: 'ten-001',
+      erpCompanyId: getActiveCompanyId(),
       productId: newProdId,
       varietyId: null,
       productionRegion: newRegion,

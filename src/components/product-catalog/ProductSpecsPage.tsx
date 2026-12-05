@@ -13,6 +13,7 @@ import { useMemo, useState } from 'react';
 import { getTranslations } from '../../i18n';
 import { formatDateLabel } from '../../lib/utils';
 import { ProductCatalogState } from '../../services/productCatalogService';
+import { getActiveCompanyId } from '../../services/companyContext';
 import { Locale } from '../../types/domain';
 import { ModuleId } from '../../types/navigation';
 import { ProductSpecification } from '../../types/productCatalog';
@@ -82,8 +83,8 @@ export function ProductSpecsPage({
 
     onCreateDraftSpec({
       id: `spec-${Date.now()}`,
-      tenantId: 'tenant-nile-delta',
-      erpCompanyId: 'comp-egypt-hq',
+      tenantId: 'ten-001',
+      erpCompanyId: getActiveCompanyId(),
       specCode: `SPEC-${String(state.specifications.length + 1).padStart(3, '0')}`,
       title: newTitle.trim(),
       productId: newProdId,

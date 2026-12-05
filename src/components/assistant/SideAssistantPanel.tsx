@@ -7,13 +7,13 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  Eye,
   History,
   Loader2,
   Lock,
   RefreshCw,
   Send,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Square,
   X,
@@ -57,8 +57,10 @@ import {
   ScopedRecordRef,
 } from '../../types/hermes';
 import { Button } from '../ui/button';
+import { Drawer } from '../ui/drawer';
 import { Input } from '../ui/input';
 import { Select } from '../ui/select';
+import { StatusBadge } from '../ui/status-badge';
 
 export interface ProposalAppliedCallbackPayload {
   proposal: AssistantProposal;
@@ -95,10 +97,20 @@ interface SideAssistantPanelProps {
   checkingStatus: boolean;
   verifyingControls: boolean;
   dataScope: DataClassificationMode;
+  pendingAssistantAction?: { prompt: string; nonce: number } | null;
   onChangeDataScope: (mode: DataClassificationMode) => void;
   onRefreshStatus: () => Promise<void>;
   onVerifyControls: () => Promise<void>;
   onProposalApplied?: (payload: ProposalAppliedCallbackPayload) => void;
+  onApplyEditedProposal?: (
+    proposal: AssistantProposal,
+    editedValue: string
+  ) => Promise<void>;
+  onAcceptReplySuggestion?: (
+    scope: ScopedRecordRef,
+    finalText: string
+  ) => Promise<void> | void;
+  onOpenSystemSettings?: () => void;
   onClose: () => void;
 }
 
@@ -111,10 +123,14 @@ export function SideAssistantPanel({
   checkingStatus,
   verifyingControls,
   dataScope,
+  pendingAssistantAction = null,
   onChangeDataScope,
   onRefreshStatus,
   onVerifyControls,
   onProposalApplied,
+  onApplyEditedProposal,
+  onAcceptReplySuggestion,
+  onOpenSystemSettings,
   onClose,
 }: SideAssistantPanelProps) {
   const t = getTranslations(locale);
@@ -137,11 +153,25 @@ export function SideAssistantPanel({
   const [turns, setTurns] = useState<AssistantConversationMessage[]>([]);
   const [operationsHistory, setOperationsHistory] = useState<HermesOperationRecord[]>([]);
   const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false);
 
   const [busyProposalId, setBusyProposalId] = useState<string | null>(null);
   const [proposalErrors, setProposalErrors] = useState<Record<string, string>>({});
+  const [editingProposalId, setEditingProposalId] = useState<string | null>(null);
+  const [editingProposalValue, setEditingProposalValue] = useState('');
+  const [replySuggestionState, setReplySuggestionState] = useState<
+    Record<
+      string,
+      {
+        status: 'pending' | 'approved' | 'edited_approved' | 'rejected';
+        text?: string;
+        editing?: boolean;
+      }
+    >
+  >({});
 
   const stoppedOperationIdsRef = useRef<Set<string>>(new Set());
+  const lastActionNonceRef = useRef<number>(0);
 
   const refreshOperationsList = async () => {
     try {
@@ -243,8 +273,6 @@ export function SideAssistantPanel({
     return () => window.clearInterval(interval);
   }, [pendingFailure?.retryAvailableAt, pendingFailure?.retryAfterSeconds]);
 
-  if (!open) return null;
-
   const status = hermesStatus?.status ?? 'unreachable';
   const controlsVerified = Boolean(hermesStatus?.controlsVerification?.verified);
   const runCapable = Boolean(
@@ -255,6 +283,78 @@ export function SideAssistantPanel({
 
   const canSendQuestion =
     status === 'reachable' && runCapable && !realDataBlocked;
+
+  const runPrompt = async (rawPrompt: string) => {
+    const trimmed = rawPrompt.trim();
+    if (!trimmed || !canSendQuestion || sending || checkingRun || retrying) {
+      if (trimmed && !canSendQuestion) {
+        setQuestion(trimmed);
+      }
+      return;
+    }
+
+    setSending(true);
+    setPendingFailure(null);
+    setStillRunningInfo(null);
+    setActiveProgressSteps([copy.workingStatus]);
+
+    let preAllocatedOpId = '';
+    try {
+      const initRes = await initHermesOperationRequest({
+        kind: 'assistant_ask',
+        actionLabel: trimmed.slice(0, 48),
+        requestedOperationId:
+          pendingFailure?.newOperationId || pendingFailure?.operationId || null,
+        screenName: activeScope.screenName || screenName,
+        dataScope,
+        recordType: activeScope.recordType,
+        recordId: activeScope.recordId,
+        taskType: activeScope.taskType,
+        exporterProfileId: activeScope.exporterProfileId ?? null,
+        openDraftSnapshot: activeScope.openDraftSnapshot ?? null,
+        message: trimmed,
+      });
+      preAllocatedOpId = initRes.operationId;
+      setActiveOperationId(initRes.operationId);
+
+      const res = await askHermesAssistantRequest({
+        operationId: initRes.operationId,
+        message: trimmed,
+        screenName: activeScope.screenName || screenName,
+        dataScope,
+        recordType: activeScope.recordType,
+        recordId: activeScope.recordId,
+        taskType: activeScope.taskType,
+        exporterProfileId: activeScope.exporterProfileId ?? null,
+        openDraftSnapshot: activeScope.openDraftSnapshot ?? null,
+      });
+
+      if (res.message) {
+        appendTurnDeduped(res.message);
+      }
+      setQuestion('');
+      setPendingFailure(null);
+      setActiveOperationId(null);
+      setActiveProgressSteps([]);
+      await refreshOperationsList();
+    } catch (err) {
+      applyActionErrorToFailureState(err, preAllocatedOpId);
+      await refreshOperationsList();
+    } finally {
+      setSending(false);
+      setStopping(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open || !pendingAssistantAction) return;
+    if (pendingAssistantAction.nonce === lastActionNonceRef.current) return;
+    lastActionNonceRef.current = pendingAssistantAction.nonce;
+    void runPrompt(pendingAssistantAction.prompt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, pendingAssistantAction?.nonce]);
+
+  if (!open) return null;
 
   const appendTurnDeduped = (msg: AssistantConversationMessage) => {
     setTurns((prev) => {
@@ -301,63 +401,31 @@ export function SideAssistantPanel({
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSendQuestion || sending || checkingRun || retrying) return;
-    const trimmed = question.trim();
-    if (!trimmed) return;
-
-    setSending(true);
-    setPendingFailure(null);
-    setStillRunningInfo(null);
-    setActiveProgressSteps([copy.workingStatus]);
-
-    let preAllocatedOpId = '';
-    try {
-      const initRes = await initHermesOperationRequest({
-        kind: 'assistant_ask',
-        actionLabel: 'Ask Side Assistant',
-        requestedOperationId:
-          pendingFailure?.newOperationId || pendingFailure?.operationId || null,
-        screenName: activeScope.screenName || screenName,
-        dataScope,
-        recordType: activeScope.recordType,
-        recordId: activeScope.recordId,
-        taskType: activeScope.taskType,
-        exporterProfileId: activeScope.exporterProfileId ?? null,
-        openDraftSnapshot: activeScope.openDraftSnapshot ?? null,
-        message: trimmed,
-      });
-      preAllocatedOpId = initRes.operationId;
-      setActiveOperationId(initRes.operationId);
-
-      const res = await askHermesAssistantRequest({
-        operationId: initRes.operationId,
-        message: trimmed,
-        screenName: activeScope.screenName || screenName,
-        dataScope,
-        recordType: activeScope.recordType,
-        recordId: activeScope.recordId,
-        taskType: activeScope.taskType,
-        exporterProfileId: activeScope.exporterProfileId ?? null,
-        openDraftSnapshot: activeScope.openDraftSnapshot ?? null,
-      });
-
-      if (res.message) {
-        appendTurnDeduped(res.message);
-      }
-      setQuestion('');
-      setPendingFailure(null);
-      setActiveOperationId(null);
-      setActiveProgressSteps([]);
-      await refreshOperationsList();
-    } catch (err) {
-      // Preserve question text on every failure!
-      applyActionErrorToFailureState(err, preAllocatedOpId);
-      await refreshOperationsList();
-    } finally {
-      setSending(false);
-      setStopping(false);
-    }
+    await runPrompt(question);
   };
+
+  const quickActions = [
+    {
+      id: 'draft_reply',
+      label: copy.actionDraftReply,
+      prompt: `Draft reply for ${activeScope.label}. Propose draft text and reason only — do not send.`,
+    },
+    {
+      id: 'review_quote',
+      label: copy.actionReviewQuote,
+      prompt: `Review quotation completeness, Incoterm coverage, and missing details for ${activeScope.label}.`,
+    },
+    {
+      id: 'summarize_buyer',
+      label: copy.actionSummarizeBuyer,
+      prompt: `Summarize buyer profile, evidence status, and open flags for ${activeScope.label}. Keep unverified items marked unverified.`,
+    },
+    {
+      id: 'what_is_missing',
+      label: copy.actionWhatIsMissing,
+      prompt: `What is missing or unverified in ${activeScope.label} before a human decision can be made?`,
+    },
+  ];
 
   const handleStopActiveOperation = async () => {
     if (!activeOperationId || stopping) return;
@@ -539,6 +607,50 @@ export function SideAssistantPanel({
     }
   };
 
+  const handleSaveEditedProposal = async (proposal: AssistantProposal) => {
+    if (busyProposalId) return;
+    const editedTrimmed = editingProposalValue.trim();
+    if (!editedTrimmed) return;
+    if (editedTrimmed === String(proposal.proposedValue ?? '')) {
+      setEditingProposalId(null);
+      await handleApplyProposal(proposal);
+      return;
+    }
+    setBusyProposalId(proposal.id);
+    setProposalErrors((prev) => {
+      const next = { ...prev };
+      delete next[proposal.id];
+      return next;
+    });
+    try {
+      if (onApplyEditedProposal) {
+        await onApplyEditedProposal(proposal, editedTrimmed);
+        const dismissed = await dismissAssistantProposalRequest({
+          proposalId: proposal.id,
+          recordType: proposal.recordType,
+          recordId: proposal.recordId,
+        });
+        replaceProposalInTurns({
+          ...dismissed.proposal,
+          status: 'applied',
+          proposedValue: editedTrimmed,
+        });
+        setEditingProposalId(null);
+      } else {
+        setQuestion(`Apply edited value "${editedTrimmed}" for ${proposal.fieldLabel}`);
+        setEditingProposalId(null);
+      }
+    } catch (err) {
+      setProposalErrors((prev) => ({
+        ...prev,
+        [proposal.id]:
+          err instanceof Error ? err.message : 'Unable to save edited suggestion.',
+      }));
+    } finally {
+      setBusyProposalId(null);
+    }
+  };
+
   const formatProposalVal = (val: string | number | null) => {
     if (val === null || val === undefined || String(val).trim() === '') {
       return copy.proposalEmpty;
@@ -573,31 +685,31 @@ export function SideAssistantPanel({
         data-testid="assistant-request-error"
         data-attempt-status={attStatus ?? 'failed'}
         data-operation-id={pendingFailure.operationId}
-        className="rounded-md border border-[#FECACA] bg-[#FEF2F2] px-3 py-2.5 text-xs text-[#991B1B] space-y-2"
+        className="rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-3 py-2.5 text-[12px] text-[var(--status-critical-fg)] space-y-2"
       >
         <div className="flex items-start gap-2">
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <div className="space-y-1 min-w-0">
             <div className="font-semibold">{headline}</div>
             {pendingFailure.message && pendingFailure.message !== headline && (
-              <div className="text-[11px] text-[#7F1D1D] leading-relaxed">
+              <div className="text-[12px] leading-relaxed opacity-90">
                 {pendingFailure.message}
               </div>
             )}
             {isUnknown && (
-              <div className="text-[11px] text-[#7F1D1D] leading-relaxed">
+              <div className="text-[12px] leading-relaxed opacity-90">
                 {copy.unknownNote}
               </div>
             )}
             {isConflict && (
-              <div className="text-[11px] text-[#7F1D1D] leading-relaxed">
+              <div className="text-[12px] leading-relaxed opacity-90">
                 {copy.conflictMessage}
               </div>
             )}
             {stillRunningInfo && (
               <div
                 data-testid="assistant-still-running-note"
-                className="text-[11px] font-medium text-[#0F2942]"
+                className="text-[12px] font-medium text-[var(--primary)]"
               >
                 {stillRunningInfo}
               </div>
@@ -605,9 +717,9 @@ export function SideAssistantPanel({
             {pendingFailure.rawOutputNote && (
               <div
                 data-testid="assistant-malformed-raw-note"
-                className="mt-1.5 rounded border border-[#E2E8F0] bg-white px-2 py-1.5 text-[11px] text-[#334155]"
+                className="mt-1.5 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-[12px] text-[var(--text-secondary)]"
               >
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
+                <div className="text-[12px] font-semibold text-[var(--text-muted)]">
                   {copy.rawOutputNoteLabel}
                 </div>
                 <p className="mt-0.5 whitespace-pre-wrap">
@@ -618,7 +730,7 @@ export function SideAssistantPanel({
             {isBusyWait && countdownSeconds > 0 && (
               <div
                 data-testid="assistant-retry-countdown"
-                className="flex items-center gap-1.5 font-mono text-[11px] font-semibold tabular-nums text-[#7F1D1D]"
+                className="flex items-center gap-1.5 font-mono text-[12px] font-semibold tabular-nums"
               >
                 <Clock className="h-3 w-3 shrink-0" />
                 <span>
@@ -635,12 +747,11 @@ export function SideAssistantPanel({
             {(isCheckOnly || isUnknown) && (
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 disabled={checkingRun || sending || retrying}
                 onClick={() => void handleCheckStatus()}
                 data-testid="assistant-check-status-btn"
-                className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0 bg-white"
               >
                 <span>
                   {checkingRun
@@ -658,7 +769,6 @@ export function SideAssistantPanel({
                 disabled={checkingRun || sending || retrying}
                 onClick={() => void handleRetryNewAttempt(true)}
                 data-testid="assistant-explicit-new-attempt-btn"
-                className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0 text-[#0F2942]"
               >
                 <span>{copy.startNewAttemptButton}</span>
               </Button>
@@ -667,7 +777,7 @@ export function SideAssistantPanel({
             {!isCheckOnly && !isUnknown && (
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 disabled={
                   retrying ||
@@ -677,7 +787,6 @@ export function SideAssistantPanel({
                 }
                 onClick={() => void handleRetryNewAttempt(false)}
                 data-testid="assistant-try-again-btn"
-                className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0 bg-white"
               >
                 <span>{copy.tryAgainButton}</span>
               </Button>
@@ -689,439 +798,745 @@ export function SideAssistantPanel({
   };
 
   return (
-    <aside
-      data-testid="side-assistant-panel"
-      aria-label={copy.panelTitle}
-      className="fixed inset-y-0 end-0 z-50 flex w-full max-w-sm flex-col border-s border-[#E2E8F0] bg-white lg:static lg:z-auto lg:w-88 xl:w-96 shrink-0"
+    <Drawer
+      open={open}
+      onClose={onClose}
+      dockedOnDesktop
+      dataTestId="side-assistant-panel"
+      ariaLabel={copy.panelTitle}
+      title={
+        <span className="inline-flex items-center gap-1.5">
+          <Sparkles className="h-4 w-4 shrink-0 text-[var(--primary)]" aria-hidden="true" />
+          <span className="truncate">{copy.panelTitle}</span>
+        </span>
+      }
+      subtitle={
+        <span
+          data-testid="assistant-scope-badge"
+          data-scope-record-type={activeScope.recordType}
+          data-scope-record-id={activeScope.recordId}
+          data-scope-task-type={activeScope.taskType}
+        >
+          {activeScope.label}
+        </span>
+      }
+      headerActions={
+        <Button
+          type="button"
+          variant={controlsOpen ? 'secondary' : 'ghost'}
+          size="icon"
+          onClick={() => setControlsOpen((v) => !v)}
+          aria-label={copy.controlsLabel}
+          data-testid="toggle-assistant-controls-btn"
+        >
+          <SlidersHorizontal className="h-4 w-4" />
+        </Button>
+      }
+      footer={
+        <form
+          onSubmit={(e) => void handleSend(e)}
+          className="flex items-center gap-2"
+        >
+          <Input
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder={copy.askPlaceholder}
+            disabled={!canSendQuestion || sending}
+            data-testid="assistant-question-input"
+            className="h-9 text-[12px]"
+          />
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={!canSendQuestion || sending || !question.trim()}
+            data-testid="assistant-send-btn"
+          >
+            <Send className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{sending ? copy.sendingLabel : copy.sendButton}</span>
+          </Button>
+        </form>
+      }
     >
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <Sparkles className="h-4 w-4 shrink-0 text-[#0D9488]" />
-          <div className="min-w-0">
-            <h2 className="font-display text-sm font-bold text-[#0F172A] truncate">
-              {copy.panelTitle}
-            </h2>
-            <p className="text-[11px] text-[#64748B] truncate">{screenName}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => void onRefreshStatus()}
-            disabled={checkingStatus}
-            aria-label={copy.refreshStatus}
-            data-testid="refresh-hermes-status-btn"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${checkingStatus ? 'animate-spin' : ''}`}
-            />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onClose}
-            aria-label={copy.closeButton}
-            data-testid="close-assistant-btn"
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-
-      {/* Prototype Honesty Banner */}
-      <div className="border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2 text-[11px] text-[#475569]">
-        {copy.prototypeNotice}
-      </div>
-
-      {/* US-0.2: Visible Scoped Record Indicator */}
-      <div
-        data-testid="assistant-scope-badge"
-        data-scope-record-type={activeScope.recordType}
-        data-scope-record-id={activeScope.recordId}
-        data-scope-task-type={activeScope.taskType}
-        className="border-b border-[#E2E8F0] bg-[#F0FDFA] px-4 py-2 text-[11px] text-[#0F2942]"
-      >
-        <div className="flex items-start gap-1.5">
-          <Eye className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9488]" />
-          <div className="min-w-0">
-            <span className="font-semibold text-[#0D9488]">
-              {copy.lookingAtLabel}:{' '}
-            </span>
-            <span className="font-medium break-words">{activeScope.label}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Connection & Capability Status Block */}
-      <div
-        className="border-b border-[#E2E8F0] px-4 py-3 space-y-2.5 text-xs"
-        data-testid="assistant-hermes-status"
-        data-hermes-status={status}
-      >
-        {status === 'reachable' && (
-          <div className="flex items-center justify-between gap-2 text-[#0D9488]">
-            <span className="inline-flex items-center gap-1.5 font-semibold">
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-              <span>
-                {hermesStatus?.providerLabel
-                  ? hermesStatus.providerLabel
-                  : hermesStatus?.runtimeKind === 'stub'
-                    ? copy.statusStub
-                    : copy.statusReachable}
+      {/* On-Demand Controls & Connection Diagnostics (auto-expanded only if blocked/error) */}
+      {(controlsOpen || status !== 'reachable' || realDataBlocked) && (
+        <div
+          className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] px-4 py-3 space-y-2.5 text-[12px]"
+          data-testid="assistant-hermes-status"
+          data-hermes-status={status}
+        >
+          {status === 'reachable' && (
+            <div className="flex items-center justify-between gap-2 text-[var(--status-verified-fg)]">
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {hermesStatus?.providerLabel
+                    ? hermesStatus.providerLabel
+                    : hermesStatus?.runtimeKind === 'stub'
+                      ? copy.statusStub
+                      : copy.statusReachable}
+                </span>
               </span>
-            </span>
-          </div>
-        )}
-
-        {status === 'missing_config' && (
-          <div
-            data-testid="assistant-missing-config"
-            className="rounded-md border border-[#FDE68A] bg-[#FFFBEB] p-2.5 text-[#92400E] space-y-1"
-          >
-            <div className="flex items-center gap-1.5 font-semibold">
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              <span>{copy.statusMissingConfig}</span>
+              <button
+                type="button"
+                onClick={() => void onRefreshStatus()}
+                disabled={checkingStatus}
+                aria-label={copy.refreshStatus}
+                data-testid="refresh-hermes-status-btn"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${checkingStatus ? 'animate-spin' : ''}`}
+                />
+                <span>{locale === 'ar' ? 'تحديث' : 'Refresh'}</span>
+              </button>
             </div>
-            {hermesStatus?.adminMessage && (
-              <p className="text-[11px] leading-relaxed">
-                {hermesStatus.adminMessage}
-              </p>
-            )}
-            <p className="text-[11px] text-[#78350F]">{copy.manualFallbackNote}</p>
-          </div>
-        )}
+          )}
 
-        {status === 'unreachable' && (
-          <div
-            data-testid="assistant-unavailable"
-            className="rounded-md border border-[#FECACA] bg-[#FEF2F2] p-2.5 text-[#991B1B] space-y-1"
-          >
-            <div className="flex items-center gap-1.5 font-semibold">
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              <span>{copy.statusUnavailable}</span>
-            </div>
-            <p className="text-[11px] text-[#7F1D1D]">{copy.manualFallbackNote}</p>
-          </div>
-        )}
-
-        {status === 'auth_error' && (
-          <div
-            data-testid="assistant-auth-error"
-            className="rounded-md border border-[#FECACA] bg-[#FEF2F2] p-2.5 text-[#991B1B] space-y-1"
-          >
-            <div className="flex items-center gap-1.5 font-semibold">
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              <span>{copy.statusAuthError}</span>
-            </div>
-          </div>
-        )}
-
-        {status === 'degraded_missing_capability' && (
-          <div
-            data-testid="assistant-feature-unavailable"
-            className="rounded-md border border-[#FDE68A] bg-[#FFFBEB] p-2.5 text-[#92400E] space-y-1"
-          >
-            <div className="flex items-center gap-1.5 font-semibold">
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              <span>{copy.featureUnavailable}</span>
-            </div>
-            {hermesStatus?.missingRequiredCapabilities &&
-              hermesStatus.missingRequiredCapabilities.length > 0 && (
-                <p className="font-mono text-[11px]">
-                  {hermesStatus.missingRequiredCapabilities.join(', ')}
+          {status === 'missing_config' && (
+            <div
+              data-testid="assistant-missing-config"
+              className="rounded-[var(--radius-base)] border border-[var(--status-review-border)] bg-[var(--status-review-bg)] p-2.5 text-[var(--status-review-fg)] space-y-1.5"
+            >
+              <div className="flex items-center gap-1.5 font-semibold">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                <span>{copy.statusMissingConfig}</span>
+              </div>
+              {hermesStatus?.adminMessage && (
+                <p className="text-[12px] leading-relaxed">
+                  {hermesStatus.adminMessage}
                 </p>
               )}
-          </div>
-        )}
+              <p className="text-[12px] opacity-90">{copy.manualFallbackNote}</p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void onRefreshStatus()}
+                  disabled={checkingStatus}
+                >
+                  <RefreshCw className={`h-3 w-3 ${checkingStatus ? 'animate-spin' : ''}`} />
+                  <span>{checkingStatus ? copy.checkingStatus : copy.refreshStatus}</span>
+                </Button>
+                {onOpenSystemSettings && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={onOpenSystemSettings}
+                  >
+                    <SlidersHorizontal className="h-3 w-3" />
+                    <span>{copy.openSystemSettings}</span>
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
 
-        {/* Data Scope & Tool/Scope Control Verification */}
-        <div className="space-y-2 border-t border-[#E2E8F0] pt-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor="hermes-data-scope"
-              className="text-[11px] font-medium text-[#64748B]"
+          {status === 'unreachable' && (
+            <div
+              data-testid="assistant-unavailable"
+              className="rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] p-2.5 text-[var(--status-critical-fg)] space-y-1.5"
             >
-              {copy.dataScopeLabel}
-            </label>
-            <Select
-              id="hermes-data-scope"
-              value={dataScope}
-              onChange={(e) =>
-                onChangeDataScope(e.target.value as DataClassificationMode)
-              }
-              data-testid="data-scope-select"
-              className="h-7 text-[11px]"
-            >
-              <option value="test_data">{copy.dataScopeTest}</option>
-              <option value="real_data">{copy.dataScopeReal}</option>
-            </Select>
-          </div>
-
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-[#64748B]">{copy.controlsLabel}</span>
-            <span
-              data-testid="controls-verification-state"
-              data-verified={controlsVerified ? 'true' : 'false'}
-              className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                controlsVerified ? 'text-[#0D9488]' : 'text-[#B45309]'
-              }`}
-            >
-              {controlsVerified ? (
-                <ShieldCheck className="h-3.5 w-3.5" />
-              ) : (
-                <Lock className="h-3.5 w-3.5" />
+              <div className="flex items-center gap-1.5 font-semibold">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                <span>{copy.statusUnavailable}</span>
+              </div>
+              {(hermesStatus?.providerLabel || hermesStatus?.adminMessage) && (
+                <p className="text-[12px] leading-relaxed">
+                  {hermesStatus?.providerLabel ? `${hermesStatus.providerLabel}: ` : ''}
+                  {hermesStatus?.adminMessage || ''}
+                </p>
               )}
-              <span>
-                {controlsVerified
-                  ? copy.controlsVerified
-                  : copy.controlsUnverified}
-              </span>
-            </span>
-          </div>
+              <p className="text-[12px] opacity-90">{copy.manualFallbackNote}</p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void onRefreshStatus()}
+                  disabled={checkingStatus}
+                >
+                  <RefreshCw className={`h-3 w-3 ${checkingStatus ? 'animate-spin' : ''}`} />
+                  <span>{checkingStatus ? copy.checkingStatus : copy.refreshStatus}</span>
+                </Button>
+                {onOpenSystemSettings && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={onOpenSystemSettings}
+                  >
+                    <SlidersHorizontal className="h-3 w-3" />
+                    <span>{copy.openSystemSettings}</span>
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
 
-          {hermesStatus?.reachable && !controlsVerified && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={verifyingControls}
-              onClick={() => void onVerifyControls()}
-              data-testid="verify-hermes-controls-btn"
-              className="w-full text-[11px]"
+          {status === 'auth_error' && (
+            <div
+              data-testid="assistant-auth-error"
+              className="rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] p-2.5 text-[var(--status-critical-fg)] space-y-1.5"
             >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>
-                {verifyingControls
-                  ? copy.verifyingControls
-                  : copy.verifyControlsButton}
-              </span>
-            </Button>
+              <div className="flex items-center gap-1.5 font-semibold">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                <span>{copy.statusAuthError}</span>
+              </div>
+              {hermesStatus?.adminMessage && (
+                <p className="text-[12px] leading-relaxed">
+                  {hermesStatus.adminMessage}
+                </p>
+              )}
+              {onOpenSystemSettings && (
+                <div className="pt-1">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={onOpenSystemSettings}
+                  >
+                    <SlidersHorizontal className="h-3 w-3" />
+                    <span>{copy.openSystemSettings}</span>
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {status === 'degraded_missing_capability' && (
+            <div
+              data-testid="assistant-feature-unavailable"
+              className="rounded-[var(--radius-base)] border border-[var(--status-review-border)] bg-[var(--status-review-bg)] p-2.5 text-[var(--status-review-fg)] space-y-1"
+            >
+              <div className="flex items-center gap-1.5 font-semibold">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                <span>{copy.featureUnavailable}</span>
+              </div>
+              {hermesStatus?.missingRequiredCapabilities &&
+                hermesStatus.missingRequiredCapabilities.length > 0 && (
+                  <p className="font-mono text-[12px]">
+                    {hermesStatus.missingRequiredCapabilities.join(', ')}
+                  </p>
+                )}
+            </div>
+          )}
+
+          {controlsOpen && (
+            <div className="space-y-2 border-t border-[var(--border-subtle)] pt-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="hermes-data-scope"
+                  className="type-caption"
+                >
+                  {copy.dataScopeLabel}
+                </label>
+                <Select
+                  id="hermes-data-scope"
+                  value={dataScope}
+                  onChange={(e) =>
+                    onChangeDataScope(e.target.value as DataClassificationMode)
+                  }
+                  data-testid="data-scope-select"
+                  className="h-8 text-[12px]"
+                >
+                  <option value="test_data">{copy.dataScopeTest}</option>
+                  <option value="real_data">{copy.dataScopeReal}</option>
+                </Select>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="type-caption">{copy.controlsLabel}</span>
+                <span
+                  data-testid="controls-verification-state"
+                  data-verified={controlsVerified ? 'true' : 'false'}
+                  className={`inline-flex items-center gap-1 text-[12px] font-semibold ${
+                    controlsVerified
+                      ? 'text-[var(--status-verified-fg)]'
+                      : 'text-[var(--status-review-fg)]'
+                  }`}
+                >
+                  {controlsVerified ? (
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                  ) : (
+                    <Lock className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {controlsVerified
+                      ? copy.controlsVerified
+                      : copy.controlsUnverified}
+                  </span>
+                </span>
+              </div>
+
+              {hermesStatus?.reachable && !controlsVerified && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={verifyingControls}
+                  onClick={() => void onVerifyControls()}
+                  data-testid="verify-hermes-controls-btn"
+                  className="w-full"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span>
+                    {verifyingControls
+                      ? copy.verifyingControls
+                      : copy.verifyControlsButton}
+                  </span>
+                </Button>
+              )}
+            </div>
           )}
 
           {realDataBlocked && (
             <div
               role="alert"
               data-testid="assistant-real-data-blocked"
-              className="rounded-md border border-[#FECACA] bg-[#FEF2F2] p-2 text-[11px] text-[#991B1B]"
+              className="rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] p-2 text-[12px] text-[var(--status-critical-fg)]"
             >
               {copy.realDataBlockedAlert}
             </div>
           )}
         </div>
+      )}
+
+      {/* One-Click Contextual Workflow Actions */}
+      <div
+        data-testid="assistant-quick-actions"
+        className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] px-4 py-3 space-y-2 shrink-0"
+      >
+        <div className="type-caption font-semibold text-[var(--text-muted)]">
+          {copy.quickActionsLabel}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {quickActions.map((act) => (
+            <Button
+              key={act.id}
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!canSendQuestion || sending || checkingRun || retrying}
+              data-testid={`assistant-quick-${act.id}`}
+              onClick={() => void runPrompt(act.prompt)}
+              className="justify-start truncate"
+            >
+              <span className="truncate">{act.label}</span>
+            </Button>
+          ))}
+        </div>
       </div>
 
       {/* Scoped Per-Record Conversation Transcript & Proposals */}
       <div
-        className="flex-1 overflow-y-auto p-4 space-y-3"
+        className="flex-1 overflow-y-auto p-4 space-y-4"
         data-testid="assistant-transcript"
       >
         {loadingHistory ? (
-          <div className="text-[11px] text-[#64748B]">{copy.loadingHistory}</div>
+          <div className="type-caption">{copy.loadingHistory}</div>
         ) : turns.length === 0 ? (
-          <div className="text-[11px] text-[#64748B] leading-relaxed">
+          <div className="type-caption leading-relaxed">
             {copy.emptyHistoryHint}
           </div>
         ) : (
-          turns.map((turn) => (
-            <div
-              key={turn.id}
-              data-testid={`assistant-turn-${turn.recordId}`}
-              className="space-y-2 text-xs"
-            >
-              <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[#0F172A]">
-                {turn.question}
-              </div>
+          turns.map((turn) => {
+            const hasProposals = Array.isArray(turn.proposals) && turn.proposals.length > 0;
+            const replyCard = replySuggestionState[turn.id] ?? { status: 'pending' };
+            const currentReplyText = replyCard.text ?? turn.reply;
 
-              <div className="rounded-md border border-[#99F6E4] bg-[#F0FDFA] px-3 py-2.5 text-[#0F172A] space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wide text-[#0D9488]">
-                  <span>{copy.aiSuggestionLabel}</span>
-                  {turn.isPartial && (
-                    <span
-                      data-testid={`partial-answer-label-${turn.id}`}
-                      className="text-[#B45309]"
-                    >
-                      {copy.partialAnswerBadge}
-                    </span>
-                  )}
+            return (
+              <div
+                key={turn.id}
+                data-testid={`assistant-turn-${turn.recordId}`}
+                className="space-y-2 text-[13px]"
+              >
+                <div className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2 text-[var(--text-primary)]">
+                  {turn.question}
                 </div>
 
-                {turn.malformedStructuredOutput && (
-                  <div
-                    role="alert"
-                    data-testid={`malformed-output-banner-${turn.id}`}
-                    className="rounded border border-[#FDE68A] bg-[#FFFBEB] px-2 py-1 text-[11px] font-medium text-[#92400E]"
-                  >
-                    {turn.malformedNotice || copy.malformedOutputNotice}
+                {/* Quiet AI Suggestion Card with light tint and explicit Suggestion badge */}
+                <div
+                  data-testid={`reply-suggestion-card-${turn.id}`}
+                  className="rounded-[var(--radius-base)] border border-[var(--primary-tint-border)] bg-[var(--primary-tint)] p-3 text-[var(--text-primary)] space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <StatusBadge
+                      status="suggestion"
+                      label={hasProposals ? copy.aiSuggestionLabel : copy.suggestionDraftHeader}
+                    />
+                    {turn.isPartial && (
+                      <StatusBadge
+                        status="review"
+                        label={copy.partialAnswerBadge}
+                      />
+                    )}
                   </div>
-                )}
 
-                {turn.isPartial && turn.partialNotice && (
-                  <div className="text-[11px] font-medium text-[#92400E]">
-                    {turn.partialNotice}
-                  </div>
-                )}
+                  {!hasProposals && (
+                    <div className="type-caption text-[var(--text-secondary)]">
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        {copy.suggestionReasonPrefix}
+                      </span>{' '}
+                      {activeScope.label}
+                    </div>
+                  )}
 
-                <p className="whitespace-pre-wrap leading-relaxed">{turn.reply}</p>
-              </div>
-
-              {/* US-0.3 & US-0.4 Proposal Cards */}
-              {Array.isArray(turn.proposals) &&
-                turn.proposals.map((prop) => {
-                  const isBusy = busyProposalId === prop.id;
-                  const propErr = proposalErrors[prop.id];
-                  const needsPartialConfirm =
-                    Boolean(prop.blockedByPartial) && !prop.partialConfirmed;
-
-                  if (prop.status === 'rejected') {
-                    return (
-                      <div
-                        key={prop.id}
-                        data-testid={`proposal-rejected-${prop.id}`}
-                        className="rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11px] text-[#92400E] space-y-1"
-                      >
-                        <div className="font-semibold">
-                          {copy.proposalIgnoredBadge}
-                        </div>
-                        <p>{prop.rejectionReason}</p>
-                      </div>
-                    );
-                  }
-
-                  if (prop.status === 'dismissed') {
-                    return (
-                      <div
-                        key={prop.id}
-                        data-testid={`proposal-dismissed-${prop.id}`}
-                        className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-[11px] text-[#64748B]"
-                      >
-                        {copy.proposalDismissedBadge} · {prop.fieldLabel}
-                      </div>
-                    );
-                  }
-
-                  if (prop.status === 'applied') {
-                    return (
-                      <div
-                        key={prop.id}
-                        data-testid={`proposal-applied-${prop.id}`}
-                        className="rounded-md border border-[#99F6E4] bg-[#F0FDFA] px-3 py-2 text-[11px] text-[#0D9488] space-y-0.5"
-                      >
-                        <div className="font-semibold flex items-center gap-1">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          <span>
-                            {copy.proposalAppliedBadge}: {prop.fieldLabel}
-                          </span>
-                        </div>
-                        <div className="text-[#0F2942] font-mono">
-                          {formatProposalVal(prop.currentValue)} →{' '}
-                          {formatProposalVal(prop.proposedValue)}
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  // Pending proposal: Before/After Card with partial-answer guard, Apply & Dismiss
-                  return (
+                  {turn.malformedStructuredOutput && (
                     <div
-                      key={prop.id}
-                      data-testid={`proposal-card-${prop.id}`}
-                      data-proposal-status="pending"
-                      data-blocked-by-partial={needsPartialConfirm ? 'true' : 'false'}
-                      className="rounded-md border border-[#CBD5E1] bg-white p-3 space-y-2 text-xs shadow-xs"
+                      role="alert"
+                      data-testid={`malformed-output-banner-${turn.id}`}
+                      className="rounded-[var(--radius-base)] border border-[var(--status-review-border)] bg-[var(--status-review-bg)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--status-review-fg)]"
                     >
-                      <div className="text-[10px] font-semibold uppercase tracking-wide text-[#0F2942]">
-                        {copy.proposalTitle} · {prop.fieldLabel}
-                      </div>
+                      {turn.malformedNotice || copy.malformedOutputNotice}
+                    </div>
+                  )}
 
-                      <div className="flex flex-wrap items-center gap-2 rounded bg-[#F8FAFC] px-2.5 py-1.5 text-[11px]">
-                        <span className="text-[#64748B]">
-                          {copy.proposalBefore}:{' '}
-                          <span className="font-mono text-[#0F172A]">
-                            {formatProposalVal(prop.currentValue)}
-                          </span>
-                        </span>
-                        <ArrowRight className="h-3 w-3 text-[#64748B] rtl:rotate-180" />
-                        <span className="text-[#0D9488] font-semibold">
-                          {copy.proposalAfter}:{' '}
-                          <span className="font-mono">
-                            {formatProposalVal(prop.proposedValue)}
-                          </span>
-                        </span>
-                      </div>
+                  {turn.isPartial && turn.partialNotice && (
+                    <div className="text-[12px] font-medium text-[var(--status-review-fg)]">
+                      {turn.partialNotice}
+                    </div>
+                  )}
 
-                      <p className="text-[11px] text-[#475569] leading-relaxed">
-                        {prop.reason}
-                      </p>
-
-                      {needsPartialConfirm && (
-                        <div
-                          data-testid={`proposal-partial-guard-${prop.id}`}
-                          className="rounded border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-1.5 text-[11px] text-[#92400E] space-y-1.5"
+                  {replyCard.editing ? (
+                    <div className="space-y-2">
+                      <textarea
+                        rows={4}
+                        value={currentReplyText}
+                        onChange={(e) =>
+                          setReplySuggestionState((prev) => ({
+                            ...prev,
+                            [turn.id]: {
+                              ...replyCard,
+                              text: e.target.value,
+                              editing: true,
+                            },
+                          }))
+                        }
+                        className="w-full rounded-[var(--radius-base)] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-[13px] text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          onClick={() => {
+                            void onAcceptReplySuggestion?.(activeScope, currentReplyText);
+                            setReplySuggestionState((prev) => ({
+                              ...prev,
+                              [turn.id]: {
+                                status: 'edited_approved',
+                                text: currentReplyText,
+                                editing: false,
+                              },
+                            }));
+                          }}
                         >
-                          <div>{copy.partialBlockedNote}</div>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={Boolean(busyProposalId)}
-                            onClick={() => void handleConfirmPartialProposal(prop)}
-                            data-testid="proposal-confirm-partial-btn"
-                            className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0 bg-white"
-                          >
-                            <span>{copy.confirmPartialButton}</span>
-                          </Button>
-                        </div>
-                      )}
-
-                      {propErr && (
-                        <div
-                          role="alert"
-                          data-testid={`proposal-error-${prop.id}`}
-                          className="rounded border border-[#FECACA] bg-[#FEF2F2] px-2 py-1.5 text-[11px] text-[#991B1B]"
-                        >
-                          {propErr}
-                        </div>
-                      )}
-
-                      <div className="flex items-center gap-2 pt-1">
-                        {!needsPartialConfirm && (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            disabled={Boolean(busyProposalId)}
-                            onClick={() => void handleApplyProposal(prop)}
-                            data-testid="proposal-apply-btn"
-                            className="h-7 px-3 text-[11px] whitespace-nowrap shrink-0"
-                          >
-                            {isBusy
-                              ? copy.proposalApplying
-                              : prop.requiresNewVersion
-                                ? copy.createNewVersionWithChange
-                                : copy.proposalApply}
-                          </Button>
-                        )}
+                          {copy.suggestionSaveEdit}
+                        </Button>
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
-                          disabled={Boolean(busyProposalId)}
-                          onClick={() => void handleDismissProposal(prop)}
-                          data-testid="proposal-dismiss-btn"
-                          className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0"
+                          onClick={() =>
+                            setReplySuggestionState((prev) => ({
+                              ...prev,
+                              [turn.id]: {
+                                ...replyCard,
+                                editing: false,
+                              },
+                            }))
+                          }
                         >
-                          {copy.proposalDismiss}
+                          {t.common.cancel}
                         </Button>
                       </div>
                     </div>
-                  );
-                })}
-            </div>
-          ))
+                  ) : (
+                    <p className="whitespace-pre-wrap leading-relaxed text-[13px]">
+                      {currentReplyText}
+                    </p>
+                  )}
+
+                  {!hasProposals && !replyCard.editing && (
+                    <div className="flex flex-wrap items-center gap-2 border-t border-[var(--primary-tint-border)] pt-2.5">
+                      {replyCard.status === 'pending' ? (
+                        <>
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            data-testid={`reply-approve-btn-${turn.id}`}
+                            onClick={() => {
+                              void onAcceptReplySuggestion?.(activeScope, currentReplyText);
+                              setReplySuggestionState((prev) => ({
+                                ...prev,
+                                [turn.id]: {
+                                  status: 'approved',
+                                  text: currentReplyText,
+                                },
+                              }));
+                            }}
+                          >
+                            {copy.suggestionApprove}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            data-testid={`reply-edit-btn-${turn.id}`}
+                            onClick={() =>
+                              setReplySuggestionState((prev) => ({
+                                ...prev,
+                                [turn.id]: {
+                                  status: 'pending',
+                                  text: currentReplyText,
+                                  editing: true,
+                                },
+                              }))
+                            }
+                          >
+                            {copy.suggestionEdit}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            data-testid={`reply-reject-btn-${turn.id}`}
+                            onClick={() =>
+                              setReplySuggestionState((prev) => ({
+                                ...prev,
+                                [turn.id]: { status: 'rejected' },
+                              }))
+                            }
+                          >
+                            {copy.suggestionReject}
+                          </Button>
+                        </>
+                      ) : (
+                        <StatusBadge
+                          status={replyCard.status === 'rejected' ? 'unknown' : 'verified'}
+                          label={
+                            replyCard.status === 'approved'
+                              ? copy.suggestionApprovedBadge
+                              : replyCard.status === 'edited_approved'
+                                ? copy.suggestionEditedApproved
+                                : copy.suggestionRejectedBadge
+                          }
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Proposal Cards */}
+                {Array.isArray(turn.proposals) &&
+                  turn.proposals.map((prop) => {
+                    const isBusy = busyProposalId === prop.id;
+                    const propErr = proposalErrors[prop.id];
+                    const needsPartialConfirm =
+                      Boolean(prop.blockedByPartial) && !prop.partialConfirmed;
+
+                    if (prop.status === 'rejected') {
+                      return (
+                        <div
+                          key={prop.id}
+                          data-testid={`proposal-rejected-${prop.id}`}
+                          className="rounded-[var(--radius-base)] border border-[var(--status-review-border)] bg-[var(--status-review-bg)] px-3 py-2 text-[12px] text-[var(--status-review-fg)] space-y-1"
+                        >
+                          <div className="font-semibold">
+                            {copy.proposalIgnoredBadge}
+                          </div>
+                          <p>{prop.rejectionReason}</p>
+                        </div>
+                      );
+                    }
+
+                    if (prop.status === 'dismissed') {
+                      return (
+                        <div
+                          key={prop.id}
+                          data-testid={`proposal-dismissed-${prop.id}`}
+                          className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2 type-caption"
+                        >
+                          {copy.proposalDismissedBadge} · {prop.fieldLabel}
+                        </div>
+                      );
+                    }
+
+                    if (prop.status === 'applied') {
+                      return (
+                        <div
+                          key={prop.id}
+                          data-testid={`proposal-applied-${prop.id}`}
+                          className="rounded-[var(--radius-base)] border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] px-3 py-2 text-[12px] text-[var(--status-verified-fg)] space-y-1"
+                        >
+                          <div className="font-semibold flex items-center gap-1.5">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>
+                              {copy.proposalAppliedBadge}: {prop.fieldLabel}
+                            </span>
+                          </div>
+                          <div className="font-mono text-[var(--text-primary)] tabular-nums">
+                            {formatProposalVal(prop.currentValue)} →{' '}
+                            {formatProposalVal(prop.proposedValue)}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={prop.id}
+                        data-testid={`proposal-card-${prop.id}`}
+                        data-proposal-status="pending"
+                        data-blocked-by-partial={needsPartialConfirm ? 'true' : 'false'}
+                        className="rounded-[var(--radius-base)] border border-[var(--primary-tint-border)] bg-[var(--primary-tint)] p-3 space-y-2.5 text-[12px]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[var(--text-primary)] truncate">
+                            {prop.fieldLabel}
+                          </span>
+                          <StatusBadge status="suggestion" label={copy.aiSuggestionLabel} />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-[12px]">
+                          <span className="text-[var(--text-muted)]">
+                            {copy.proposalBefore}:{' '}
+                            <span className="font-mono text-[var(--text-primary)] tabular-nums">
+                              {formatProposalVal(prop.currentValue)}
+                            </span>
+                          </span>
+                          <ArrowRight className="h-3 w-3 text-[var(--text-muted)] rtl:rotate-180" />
+                          <span className="text-[var(--primary)] font-semibold">
+                            {copy.proposalAfter}:{' '}
+                            <span className="font-mono tabular-nums">
+                              {formatProposalVal(prop.proposedValue)}
+                            </span>
+                          </span>
+                        </div>
+
+                        <div className="text-[12px] text-[var(--text-secondary)] leading-relaxed">
+                          <span className="font-semibold text-[var(--text-primary)]">
+                            {copy.suggestionReasonPrefix}
+                          </span>{' '}
+                          {prop.reason}
+                        </div>
+
+                        {editingProposalId === prop.id && (
+                          <div className="space-y-2 rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5">
+                            <Input
+                              value={editingProposalValue}
+                              onChange={(e) => setEditingProposalValue(e.target.value)}
+                              data-testid="proposal-edit-input"
+                              className="h-8 text-[12px]"
+                            />
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                disabled={Boolean(busyProposalId) || !editingProposalValue.trim()}
+                                onClick={() => void handleSaveEditedProposal(prop)}
+                                data-testid="proposal-save-edit-btn"
+                              >
+                                {copy.suggestionSaveEdit}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={Boolean(busyProposalId)}
+                                onClick={() => setEditingProposalId(null)}
+                              >
+                                {t.common.cancel}
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+
+                        {needsPartialConfirm && (
+                          <div
+                            data-testid={`proposal-partial-guard-${prop.id}`}
+                            className="rounded-[var(--radius-base)] border border-[var(--status-review-border)] bg-[var(--status-review-bg)] px-2.5 py-2 text-[12px] text-[var(--status-review-fg)] space-y-2"
+                          >
+                            <div>{copy.partialBlockedNote}</div>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={Boolean(busyProposalId)}
+                              onClick={() => void handleConfirmPartialProposal(prop)}
+                              data-testid="proposal-confirm-partial-btn"
+                            >
+                              <span>{copy.confirmPartialButton}</span>
+                            </Button>
+                          </div>
+                        )}
+
+                        {propErr && (
+                          <div
+                            role="alert"
+                            data-testid={`proposal-error-${prop.id}`}
+                            className="rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-2.5 py-2 text-[12px] text-[var(--status-critical-fg)]"
+                          >
+                            {propErr}
+                          </div>
+                        )}
+
+                        {editingProposalId !== prop.id && (
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            {!needsPartialConfirm && (
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                disabled={Boolean(busyProposalId)}
+                                onClick={() => void handleApplyProposal(prop)}
+                                data-testid="proposal-apply-btn"
+                              >
+                                {isBusy
+                                  ? copy.proposalApplying
+                                  : prop.requiresNewVersion
+                                    ? copy.createNewVersionWithChange
+                                    : copy.proposalApply}
+                              </Button>
+                            )}
+                            {prop.recordType === 'buyer_inquiry' && onApplyEditedProposal && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={Boolean(busyProposalId)}
+                                onClick={() => {
+                                  setEditingProposalId(prop.id);
+                                  setEditingProposalValue(String(prop.proposedValue ?? ''));
+                                }}
+                                data-testid="proposal-edit-btn"
+                              >
+                                {copy.suggestionEdit}
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              variant="danger"
+                              size="sm"
+                              disabled={Boolean(busyProposalId)}
+                              onClick={() => void handleDismissProposal(prop)}
+                              data-testid="proposal-dismiss-btn"
+                            >
+                              {copy.proposalDismiss}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+            );
+          })
         )}
 
         {/* Active Request Progress Indicator & Stop Control */}
@@ -1129,24 +1544,23 @@ export function SideAssistantPanel({
           <div
             role="status"
             data-testid="assistant-working-progress"
-            className="rounded-md border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2.5 text-xs text-[#0F172A] space-y-2"
+            className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2.5 text-[12px] text-[var(--text-primary)] space-y-2"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 font-semibold text-[#0F2942]">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0D9488] shrink-0" />
+              <div className="flex items-center gap-2 font-semibold">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--primary)] shrink-0" />
                 <span>{copy.workingStatus}</span>
               </div>
               {activeOperationId && (
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={stopping}
                   onClick={() => void handleStopActiveOperation()}
                   data-testid="assistant-stop-btn"
-                  className="h-7 px-2.5 text-[11px] whitespace-nowrap shrink-0 bg-white"
                 >
-                  <Square className="h-3 w-3 text-[#B91C1C]" />
+                  <Square className="h-3 w-3 text-[var(--status-critical-fg)]" />
                   <span>{stopping ? copy.stoppingLabel : copy.stopButton}</span>
                 </Button>
               )}
@@ -1154,7 +1568,7 @@ export function SideAssistantPanel({
             {activeProgressSteps.length > 0 && (
               <ul
                 data-testid="assistant-progress-steps"
-                className="space-y-0.5 text-[11px] text-[#475569] ps-5 list-disc"
+                className="space-y-0.5 type-caption text-[var(--text-secondary)] ps-5 list-disc"
               >
                 {activeProgressSteps.slice(-4).map((step, idx) => (
                   <li key={`${idx}-${step}`}>{step}</li>
@@ -1167,20 +1581,20 @@ export function SideAssistantPanel({
         {renderFailureAlert()}
       </div>
 
-      {/* Operation History Drawer Section */}
+      {/* Operation History Section */}
       {operationsHistory.length > 0 && (
         <div
           data-testid="assistant-operations-history"
-          className="border-t border-[#E2E8F0] bg-[#F8FAFC]"
+          className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] shrink-0"
         >
           <button
             type="button"
             onClick={() => setHistoryExpanded((prev) => !prev)}
             data-testid="toggle-operations-history-btn"
-            className="flex w-full items-center justify-between px-4 py-2 text-[11px] font-semibold text-[#475569] hover:text-[#0F172A]"
+            className="flex w-full items-center justify-between px-4 py-2 text-[12px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <span className="inline-flex items-center gap-1.5">
-              <History className="h-3.5 w-3.5 text-[#0F2942]" />
+              <History className="h-3.5 w-3.5 text-[var(--primary)]" />
               <span>
                 {copy.operationHistoryTitle} ({operationsHistory.length})
               </span>
@@ -1193,20 +1607,20 @@ export function SideAssistantPanel({
           </button>
 
           {historyExpanded && (
-            <div className="max-h-44 overflow-y-auto border-t border-[#E2E8F0] divide-y divide-[#E2E8F0] px-4 py-1 text-[11px]">
+            <div className="max-h-44 overflow-y-auto border-t border-[var(--border-subtle)] divide-y divide-[var(--border-subtle)] px-4 py-1 text-[12px]">
               {operationsHistory.slice(0, 8).map((op) => (
                 <div
                   key={op.operationId}
                   data-testid={`operation-history-item-${op.operationId}`}
                   className="py-2 space-y-1"
                 >
-                  <div className="flex items-center justify-between gap-2 text-[#0F172A]">
+                  <div className="flex items-center justify-between gap-2 text-[var(--text-primary)]">
                     <span className="font-semibold truncate">{op.actionLabel}</span>
-                    <span className="font-mono text-[10px] tabular-nums text-[#64748B] shrink-0">
+                    <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)] shrink-0">
                       {op.operationId}
                     </span>
                   </div>
-                  <div className="space-y-0.5 text-[10px] text-[#475569]">
+                  <div className="space-y-0.5 text-[11px] text-[var(--text-secondary)]">
                     {op.attempts.map((att, idx) => (
                       <div
                         key={att.attemptId}
@@ -1214,7 +1628,7 @@ export function SideAssistantPanel({
                       >
                         <span>#{idx + 1}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="font-semibold text-[#0F2942]">
+                        <span className="font-semibold text-[var(--text-primary)]">
                           {att.status}
                         </span>
                         <span aria-hidden="true">·</span>
@@ -1224,14 +1638,14 @@ export function SideAssistantPanel({
                         {att.duplicateInHistoryOnly ? (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="font-sans text-[#B45309]">
+                            <span className="font-sans text-[var(--status-review-fg)]">
                               {copy.duplicateResultBadge}
                             </span>
                           </>
                         ) : att.savedResultApplied ? (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="font-sans text-[#0D9488]">
+                            <span className="font-sans text-[var(--status-verified-fg)]">
                               {copy.savedResultBadge}
                             </span>
                           </>
@@ -1245,32 +1659,6 @@ export function SideAssistantPanel({
           )}
         </div>
       )}
-
-      {/* Input Bar */}
-      <form
-        onSubmit={(e) => void handleSend(e)}
-        className="border-t border-[#E2E8F0] p-3 flex items-center gap-2"
-      >
-        <Input
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          placeholder={copy.askPlaceholder}
-          disabled={!canSendQuestion || sending}
-          data-testid="assistant-question-input"
-          className="h-9 text-xs"
-        />
-        <Button
-          type="submit"
-          variant="secondary"
-          size="sm"
-          disabled={!canSendQuestion || sending || !question.trim()}
-          data-testid="assistant-send-btn"
-          className="whitespace-nowrap shrink-0"
-        >
-          <Send className="h-3.5 w-3.5" />
-          <span>{sending ? copy.sendingLabel : copy.sendButton}</span>
-        </Button>
-      </form>
-    </aside>
+    </Drawer>
   );
 }

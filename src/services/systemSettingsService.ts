@@ -1,3 +1,4 @@
+import { companyFetch } from './companyContext';
 import { HermesStatusPayload } from '../types/hermes';
 import {
   SystemRuntimeSettingsPayload,
@@ -10,7 +11,7 @@ export interface SaveSystemRuntimeSettingsResponse
 }
 
 export async function fetchSystemRuntimeSettings(): Promise<SystemRuntimeSettingsPayload> {
-  const res = await fetch('/api/settings/runtime');
+  const res = await companyFetch('/api/settings/runtime');
   if (!res.ok) {
     throw new Error('Unable to load system runtime configuration.');
   }
@@ -20,7 +21,7 @@ export async function fetchSystemRuntimeSettings(): Promise<SystemRuntimeSetting
 export async function saveSystemRuntimeSettings(
   input: UpdateSystemRuntimeSettingsInput
 ): Promise<SaveSystemRuntimeSettingsResponse> {
-  const res = await fetch('/api/settings/runtime', {
+  const res = await companyFetch('/api/settings/runtime', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -36,7 +37,7 @@ export async function testSystemRuntimeConnection(): Promise<{
   runtime: SystemRuntimeSettingsPayload;
   status: HermesStatusPayload;
 }> {
-  const res = await fetch('/api/settings/runtime/test-connection', {
+  const res = await companyFetch('/api/settings/runtime/test-connection', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
   });

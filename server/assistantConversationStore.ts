@@ -1,14 +1,11 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import { readScopedStoreFile, writeScopedStoreFile } from './companyScope';
 import {
   AssistantConversationMessage,
   AssistantProposal,
   ScopedRecordType,
 } from '../src/types/hermes';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const CONVERSATIONS_PATH = path.join(DATA_DIR, 'assistant-conversations.json');
+const STORE_FILE = 'assistant-conversations.json';
 
 type ConversationStoreMap = Record<string, AssistantConversationMessage[]>;
 
@@ -21,7 +18,7 @@ export function makeConversationScopeKey(
 
 async function readConversationStoreMap(): Promise<ConversationStoreMap> {
   try {
-    const raw = await fs.readFile(CONVERSATIONS_PATH, 'utf8');
+    const raw = await readScopedStoreFile(STORE_FILE);
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return {};
@@ -49,10 +46,7 @@ async function readConversationStoreMap(): Promise<ConversationStoreMap> {
 }
 
 async function writeConversationStoreMap(map: ConversationStoreMap): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${CONVERSATIONS_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(map, null, 2), 'utf8');
-  await fs.rename(tempPath, CONVERSATIONS_PATH);
+  await writeScopedStoreFile(STORE_FILE, JSON.stringify(map, null, 2));
 }
 
 export async function readConversationForRecord(

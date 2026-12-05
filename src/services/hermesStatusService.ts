@@ -1,3 +1,4 @@
+import { companyFetch } from './companyContext';
 import {
   AssistantConversationMessage,
   AssistantProposal,
@@ -88,7 +89,7 @@ export async function parseHermesApiError(
 }
 
 export async function fetchHermesStatus(): Promise<HermesStatusPayload> {
-  const res = await fetch('/api/hermes/status');
+  const res = await companyFetch('/api/hermes/status');
   if (!res.ok) {
     throw new Error('Unable to check backend Hermes status.');
   }
@@ -96,7 +97,7 @@ export async function fetchHermesStatus(): Promise<HermesStatusPayload> {
 }
 
 export async function verifyHermesControlsRequest(): Promise<HermesStatusPayload> {
-  const res = await fetch('/api/hermes/verify-controls', {
+  const res = await companyFetch('/api/hermes/verify-controls', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
   });
@@ -112,7 +113,7 @@ export async function fetchAssistantHistory(
   recordId: string
 ): Promise<AssistantConversationMessage[]> {
   const params = new URLSearchParams({ recordType, recordId });
-  const res = await fetch(`/api/hermes/assistant/history?${params.toString()}`);
+  const res = await companyFetch(`/api/hermes/assistant/history?${params.toString()}`);
   if (!res.ok) {
     return [];
   }
@@ -127,7 +128,7 @@ export async function fetchOperationsHistory(
   recordId: string
 ): Promise<HermesOperationRecord[]> {
   const params = new URLSearchParams({ recordType, recordId });
-  const res = await fetch(`/api/hermes/operations?${params.toString()}`);
+  const res = await companyFetch(`/api/hermes/operations?${params.toString()}`);
   if (!res.ok) {
     return [];
   }
@@ -157,7 +158,7 @@ export async function initHermesOperationRequest(input: {
   attemptId: string;
   idempotencyKey: string;
 }> {
-  const res = await fetch('/api/hermes/operations/init', {
+  const res = await companyFetch('/api/hermes/operations/init', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -176,7 +177,7 @@ export async function initHermesOperationRequest(input: {
 export async function fetchHermesOperationById(
   operationId: string
 ): Promise<HermesOperationRecord | null> {
-  const res = await fetch(`/api/hermes/operations/${encodeURIComponent(operationId)}`);
+  const res = await companyFetch(`/api/hermes/operations/${encodeURIComponent(operationId)}`);
   if (!res.ok) return null;
   const data = (await res.json()) as { operation?: HermesOperationRecord };
   return data.operation ?? null;
@@ -185,7 +186,7 @@ export async function fetchHermesOperationById(
 export async function stopHermesOperationRequest(
   operationId: string
 ): Promise<{ ok: boolean; status: string; message: string; operation: HermesOperationRecord }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/hermes/operations/${encodeURIComponent(operationId)}/stop`,
     {
       method: 'POST',
@@ -206,7 +207,7 @@ export async function stopHermesOperationRequest(
 export async function checkHermesOperationStatusRequest<T = Record<string, unknown>>(
   operationId: string
 ): Promise<T & { stillRunning?: boolean; operation?: HermesOperationRecord }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/hermes/operations/${encodeURIComponent(operationId)}/check-status`,
     {
       method: 'POST',
@@ -226,7 +227,7 @@ export async function retryHermesOperationRequest<T = Record<string, unknown>>(
   operationId: string,
   options?: { allowUnknownExplicitRetry?: boolean }
 ): Promise<T & { operation?: HermesOperationRecord }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/hermes/operations/${encodeURIComponent(operationId)}/retry`,
     {
       method: 'POST',
@@ -253,7 +254,7 @@ export async function askHermesAssistantRequest(input: {
   exporterProfileId?: string | null;
   openDraftSnapshot?: Record<string, unknown> | null;
 }): Promise<HermesAssistantAskResponse> {
-  const res = await fetch('/api/hermes/assistant/ask', {
+  const res = await companyFetch('/api/hermes/assistant/ask', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -269,7 +270,7 @@ export async function confirmPartialProposalRequest(input: {
   recordType: ScopedRecordType;
   recordId: string;
 }): Promise<{ ok: boolean; proposal: AssistantProposal }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/hermes/proposals/${encodeURIComponent(input.proposalId)}/confirm-partial`,
     {
       method: 'POST',
@@ -305,7 +306,7 @@ export async function applyAssistantProposalRequest(input: {
   createdNewVersion?: boolean;
   newVersionNumber?: number;
 }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/hermes/proposals/${encodeURIComponent(input.proposalId)}/apply`,
     {
       method: 'POST',
@@ -341,7 +342,7 @@ export async function dismissAssistantProposalRequest(input: {
   recordType: ScopedRecordType;
   recordId: string;
 }): Promise<{ ok: boolean; proposal: AssistantProposal }> {
-  const res = await fetch(
+  const res = await companyFetch(
     `/api/hermes/proposals/${encodeURIComponent(input.proposalId)}/dismiss`,
     {
       method: 'POST',
@@ -369,7 +370,7 @@ export async function requestScreenHint(input: {
   openDraftSnapshot?: Record<string, unknown> | null;
   prompt?: string;
 }): Promise<HermesScreenHintResponse> {
-  const res = await fetch('/api/hermes/screen-hint', {
+  const res = await companyFetch('/api/hermes/screen-hint', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -416,7 +417,7 @@ export async function discoverBuyersRequest(input: {
   dataScope?: DataClassificationMode;
   limit?: number;
 }): Promise<DiscoverBuyersResponse> {
-  const res = await fetch('/api/leads/discover', {
+  const res = await companyFetch('/api/leads/discover', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -452,7 +453,7 @@ export async function saveCustomLeadRequest(input: {
   lead: Lead;
   activity: ResearchActivity;
 }> {
-  const res = await fetch('/api/leads/custom', {
+  const res = await companyFetch('/api/leads/custom', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),

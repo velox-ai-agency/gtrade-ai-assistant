@@ -2,6 +2,7 @@ import { Plus, Search, Sprout, X } from 'lucide-react';
 import * as React from 'react';
 import { useMemo, useState } from 'react';
 import { getTranslations } from '../../i18n';
+import { getActiveCompanyId } from '../../services/companyContext';
 import { ProductCatalogState } from '../../services/productCatalogService';
 import { Locale } from '../../types/domain';
 import { ModuleId } from '../../types/navigation';
@@ -65,8 +66,8 @@ export function VarietiesCultivarsPage({
     const parentProd = productMap.get(productId);
     onAddVariety({
       id: `var-${Date.now()}`,
-      tenantId: 'tenant-nile-delta',
-      erpCompanyId: 'comp-egypt-hq',
+      tenantId: 'ten-001',
+      erpCompanyId: getActiveCompanyId(),
       productId,
       varietyCode: varietyCode.trim() || `VAR-${state.varieties.length + 1}`,
       name: name.trim(),

@@ -1,4 +1,4 @@
-import { PlusCircle, ToggleRight, Unplug } from 'lucide-react';
+import { PlusCircle, ToggleRight } from 'lucide-react';
 import { useState } from 'react';
 import { getTranslations } from '../../i18n';
 import { LeadIntelligenceState } from '../../services/leadIntelligenceService';
@@ -11,6 +11,7 @@ import { ModuleId } from '../../types/navigation';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Input } from '../ui/input';
+import { StatusBadge } from '../ui/status-badge';
 import { LeadModuleShell } from './LeadModuleShell';
 
 interface ResearchSettingsPageProps {
@@ -99,7 +100,7 @@ export function ResearchSettingsPage({
                 : 'Not restricted to citrus or baseline produce — new products and varieties propagate immediately into Discover Buyers filters.'}
             </CardDescription>
           </CardHeader>
-          <CardContent className="p-4 space-y-4">
+          <CardContent className="space-y-4">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
               <Input
                 value={prodName}
@@ -118,37 +119,43 @@ export function ResearchSettingsPage({
                   onChange={(e) => setHsPrefix(e.target.value)}
                   placeholder="HS Prefix"
                 />
-                <Button variant="secondary" size="sm" onClick={handleAddProduct}>
-                  <PlusCircle className="h-3.5 w-3.5" />
+                <Button variant="primary" size="sm" onClick={handleAddProduct} aria-label="Add product">
+                  <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </div>
             </div>
 
-            <div className="divide-y divide-[#E2E8F0] rounded border border-[#E2E8F0]">
+            <div className="divide-y divide-[var(--border-subtle)] rounded-[var(--radius-base)] border border-[var(--border-subtle)]">
               {state.settings.productCatalog.map((entry) => (
                 <div
                   key={entry.id}
-                  className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 type-caption"
                 >
                   <div>
-                    <span className="font-semibold text-[#0F172A]">{entry.name}</span>{' '}
-                    <span className="font-mono text-[11px] text-[#64748B]">
+                    <span className="font-semibold text-[var(--text-primary)]">{entry.name}</span>{' '}
+                    <span className="font-mono text-[var(--text-muted)]">
                       (HS {entry.hsPrefix})
                     </span>
-                    <div className="text-[11px] text-[#64748B]">
+                    <div className="text-[var(--text-muted)]">
                       Varieties: {entry.varieties.join(', ') || 'Standard'}
                     </div>
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    size="sm"
+                    variant="ghost"
                     onClick={() => onToggleCatalogProduct(entry.id)}
-                    className="inline-flex items-center gap-1 rounded border border-[#E2E8F0] px-2.5 py-1 text-[11px] font-medium text-[#334155] hover:bg-[#F8FAFC]"
                   >
                     <ToggleRight
-                      className={`h-3.5 w-3.5 ${entry.active ? 'text-[#0D9488]' : 'text-[#94A3B8]'}`}
+                      className={`h-4 w-4 ${
+                        entry.active
+                          ? 'text-[var(--primary)]'
+                          : 'text-[var(--text-muted)]'
+                      }`}
+                      aria-hidden="true"
                     />
                     <span>{entry.active ? 'Active' : 'Inactive'}</span>
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
@@ -165,8 +172,8 @@ export function ResearchSettingsPage({
                   : 'Duplicate Matching Rules & Risk Gates'}
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-4 space-y-2.5 text-xs">
-              <label className="flex items-center justify-between rounded border border-[#E2E8F0] px-3 py-2 cursor-pointer">
+            <CardContent className="space-y-2.5 type-caption">
+              <label className="flex cursor-pointer items-center justify-between rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-[var(--text-primary)]">
                 <span>Match Normalized Legal Company Name</span>
                 <input
                   type="checkbox"
@@ -177,9 +184,10 @@ export function ResearchSettingsPage({
                       matchLegalName: e.target.checked,
                     })
                   }
+                  className="h-4 w-4 accent-[var(--primary)]"
                 />
               </label>
-              <label className="flex items-center justify-between rounded border border-[#E2E8F0] px-3 py-2 cursor-pointer">
+              <label className="flex cursor-pointer items-center justify-between rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-[var(--text-primary)]">
                 <span>Match Corporate Registration Number</span>
                 <input
                   type="checkbox"
@@ -190,9 +198,10 @@ export function ResearchSettingsPage({
                       matchRegistrationNumber: e.target.checked,
                     })
                   }
+                  className="h-4 w-4 accent-[var(--primary)]"
                 />
               </label>
-              <label className="flex items-center justify-between rounded border border-[#E2E8F0] px-3 py-2 cursor-pointer">
+              <label className="flex cursor-pointer items-center justify-between rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-[var(--text-primary)]">
                 <span>Match Corporate Website Domain</span>
                 <input
                   type="checkbox"
@@ -203,9 +212,10 @@ export function ResearchSettingsPage({
                       matchWebsiteDomain: e.target.checked,
                     })
                   }
+                  className="h-4 w-4 accent-[var(--primary)]"
                 />
               </label>
-              <label className="flex items-center justify-between rounded border border-[#E2E8F0] px-3 py-2 cursor-pointer">
+              <label className="flex cursor-pointer items-center justify-between rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-[var(--text-primary)]">
                 <span>Require Same Registration Country for Name Match</span>
                 <input
                   type="checkbox"
@@ -216,6 +226,7 @@ export function ResearchSettingsPage({
                       requireSameCountryForNameMatch: e.target.checked,
                     })
                   }
+                  className="h-4 w-4 accent-[var(--primary)]"
                 />
               </label>
             </CardContent>
@@ -234,17 +245,17 @@ export function ResearchSettingsPage({
                   : 'Required for live automated verification beyond demonstration data.'}
               </CardDescription>
             </CardHeader>
-            <CardContent className="divide-y divide-[#E2E8F0] p-0">
+            <CardContent className="divide-y divide-[var(--border-subtle)] p-0">
               {externalApis.map((api) => (
                 <div
                   key={api.name}
-                  className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs"
+                  className="flex items-center justify-between gap-2 px-4 py-2.5 type-caption"
                 >
-                  <span className="text-[#334155]">{api.name}</span>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#B45309] shrink-0">
-                    <Unplug className="h-3 w-3" />
-                    <span>Disconnected</span>
-                  </span>
+                  <span className="text-[var(--text-secondary)]">{api.name}</span>
+                  <StatusBadge
+                    status={api.connected ? 'verified' : 'review'}
+                    label={api.connected ? 'Connected' : 'Disconnected'}
+                  />
                 </div>
               ))}
             </CardContent>

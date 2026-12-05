@@ -8,6 +8,7 @@ import { ModuleId } from '../../types/navigation';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { ConfirmDialog } from '../ui/dialog';
+import { FormField } from '../ui/form-field';
 import { Input } from '../ui/input';
 import { Select } from '../ui/select';
 import { LeadModuleShell, RiskIndicator } from './LeadModuleShell';
@@ -142,7 +143,7 @@ export function LeadQualificationPage({
             disabled={!canConvert}
             onClick={() => setConvertConfirmOpen(true)}
           >
-            <UserCheck className="h-3.5 w-3.5" />
+            <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
               {lead.convertedCustomerId
                 ? `Converted (${lead.convertedCustomerId})`
@@ -156,15 +157,18 @@ export function LeadQualificationPage({
     >
       {/* Risk Blocking Notice */}
       {isRiskBlocked && (
-        <div className="flex items-start gap-2.5 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs text-[#991B1B]">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-[var(--radius-base)] border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-4 py-3 type-caption text-[var(--status-critical-fg)]"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div>
-            <div className="font-bold">
+            <div className="font-semibold">
               {locale === 'ar'
                 ? 'التأهيل التلقائي محظور: مستوى المخاطر مرتفع أو حرج'
                 : 'Auto-Qualification & CRM Conversion Blocked by Risk Policy'}
             </div>
-            <p className="mt-0.5 text-[11px]">
+            <p className="mt-0.5">
               {locale === 'ar'
                 ? 'لا يمكن تأهيل العميل تلقائياً استناداً إلى القوة الشرائية فقط ما دامت المخاطر مرتفعة أو هناك تصعيد عقوبات.'
                 : 'High commercial potential never overrides High/Critical risk or sanctions escalation. Priority tier stays Restricted until authorized human sign-off.'}
@@ -186,36 +190,29 @@ export function LeadQualificationPage({
               {company?.legalName} · {company?.registrationCountry}
             </CardDescription>
           </CardHeader>
-          <CardContent className="p-5 space-y-4 text-xs">
+          <CardContent className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                  Product Fit Score (0–100)
-                </label>
+              <FormField id="qa-product-fit" label="Product Fit Score (0–100)">
                 <Input
                   type="number"
                   min={0}
                   max={100}
                   value={productFit}
                   onChange={(e) => setProductFit(e.target.value)}
+                  className="tabular-nums"
                 />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                  Market Corridor Fit (0–100)
-                </label>
+              </FormField>
+              <FormField id="qa-market-fit" label="Market Corridor Fit (0–100)">
                 <Input
                   type="number"
                   min={0}
                   max={100}
                   value={marketFit}
                   onChange={(e) => setMarketFit(e.target.value)}
+                  className="tabular-nums"
                 />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                  Target Qualification Status
-                </label>
+              </FormField>
+              <FormField id="qa-status" label="Target Qualification Status">
                 <Select
                   className="w-full"
                   value={desiredStatus}
@@ -231,66 +228,51 @@ export function LeadQualificationPage({
                       </option>
                     ))}
                 </Select>
-              </div>
+              </FormField>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                  Import Activity Evidence
-                </label>
+              <FormField id="qa-import-notes" label="Import Activity Evidence">
                 <Input
                   value={importNotes}
                   onChange={(e) => setImportNotes(e.target.value)}
                   placeholder="Seasonal import frequency & ports..."
                 />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                  Purchasing Potential Notes
-                </label>
+              </FormField>
+              <FormField id="qa-potential-notes" label="Purchasing Potential Notes">
                 <Input
                   value={potentialNotes}
                   onChange={(e) => setPotentialNotes(e.target.value)}
                   placeholder="Annual volume & container estimate..."
                 />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                  Business Credibility
-                </label>
+              </FormField>
+              <FormField id="qa-credibility-notes" label="Business Credibility">
                 <Input
                   value={credibilityNotes}
                   onChange={(e) => setCredibilityNotes(e.target.value)}
                   placeholder="Years active, cold warehouse evidence..."
                 />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                  Payment Reliability Evidence
-                </label>
+              </FormField>
+              <FormField id="qa-payment-notes" label="Payment Reliability Evidence">
                 <Input
                   value={paymentNotes}
                   onChange={(e) => setPaymentNotes(e.target.value)}
                   placeholder="Confirmed LC / CAD / advance terms..."
                 />
-              </div>
+              </FormField>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                Contact Accessibility
-              </label>
+            <FormField id="qa-contact-notes" label="Contact Accessibility">
               <Input
                 value={contactNotes}
                 onChange={(e) => setContactNotes(e.target.value)}
                 placeholder="Direct decision-maker reachability..."
               />
-            </div>
+            </FormField>
 
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="default" size="sm" onClick={handleSave}>
-                <Award className="h-3.5 w-3.5" />
+              <Button variant="primary" size="sm" onClick={handleSave}>
+                <Award className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>
                   {locale === 'ar'
                     ? 'حساب وحفظ التوصية'
@@ -308,38 +290,38 @@ export function LeadQualificationPage({
               {locale === 'ar' ? 'قرار الأولوية والتحويل' : 'Priority Tier & CRM Gate'}
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-5 space-y-3 text-xs">
+          <CardContent className="space-y-3 type-caption">
             <div className="flex items-center justify-between">
-              <span className="text-[#64748B]">Overall Risk Level</span>
+              <span className="text-[var(--text-muted)]">Overall Risk Level</span>
               <RiskIndicator level={lead.riskLevel} locale={locale} />
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#64748B]">Commercial Priority</span>
-              <span className="font-display font-bold text-[#0F2942]">
+              <span className="text-[var(--text-muted)]">Commercial Priority</span>
+              <span className="font-semibold text-[var(--primary)]">
                 {t.leadIntel.priorityTiers[lead.commercialPriority]}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#64748B]">Qualification Status</span>
-              <span className="font-semibold text-[#0F172A]">
+              <span className="text-[var(--text-muted)]">Qualification Status</span>
+              <span className="font-semibold text-[var(--text-primary)]">
                 {t.leadIntel.qualificationStatuses[lead.qualificationStatus]}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#64748B]">DD Approval Gate</span>
-              <span className="font-semibold text-[#0F172A]">
+              <span className="text-[var(--text-muted)]">DD Approval Gate</span>
+              <span className="font-semibold text-[var(--text-primary)]">
                 {t.leadIntel.caseStatuses[lead.dueDiligenceStatus]}
               </span>
             </div>
 
-            <div className="rounded border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[11px] text-[#334155] leading-relaxed">
+            <div className="rounded-[var(--radius-base)] border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3 leading-relaxed text-[var(--text-secondary)]">
               {existingQa?.rationale ??
                 'Save commercial evaluation to recalculate Priority A / B / C / Restricted recommendation.'}
             </div>
 
             {lead.convertedCustomerId && (
-              <div className="flex items-center gap-2 rounded border border-[#A7F3D0] bg-[#ECFDF5] p-3 text-[#065F46]">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <div className="flex items-center gap-2 rounded-[var(--radius-base)] border border-[var(--status-verified-border)] bg-[var(--status-verified-bg)] p-3 text-[var(--status-verified-fg)]">
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>
                   Converted to CRM Record:{' '}
                   <strong className="font-mono">{lead.convertedCustomerId}</strong>
@@ -349,7 +331,7 @@ export function LeadQualificationPage({
 
             {!ddCase && (
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 className="w-full"
                 onClick={() => onNavigate('lg_due_diligence')}
@@ -363,7 +345,7 @@ export function LeadQualificationPage({
         </Card>
       </div>
 
-      {/* Confirmation Dialog for CRM Customer Conversion */}
+      {/* Confirmation Dialog */}
       <ConfirmDialog
         open={convertConfirmOpen}
         title={locale === 'ar' ? 'تأكيد التحويل إلى عميل CRM' : 'Confirm CRM Customer Conversion'}

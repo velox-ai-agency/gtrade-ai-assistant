@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import {
+  getActiveServerCompanyId,
+  readScopedStoreFile,
+  writeScopedStoreFile,
+} from './companyScope';
 import {
   BUYER_CATEGORIES_ORDER,
   INITIAL_BUYER_COMPANIES,
@@ -13,8 +16,7 @@ import {
   ResearchActivity,
 } from '../src/types/leadIntelligence';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const STORE_PATH = path.join(DATA_DIR, 'custom-leads.json');
+const STORE_FILE = 'custom-leads.json';
 
 export interface CustomLeadsStoreData {
   companies: BuyerCompany[];
@@ -56,7 +58,7 @@ function normalizeCompanySize(raw: unknown): BuyerCompany['companySize'] {
 
 export async function readCustomLeads(): Promise<CustomLeadsStoreData> {
   try {
-    const raw = await fs.readFile(STORE_PATH, 'utf8');
+    const raw = await readScopedStoreFile(STORE_FILE);
     const parsed = JSON.parse(raw) as Partial<CustomLeadsStoreData>;
     return {
       companies: Array.isArray(parsed.companies) ? parsed.companies : [],
@@ -72,17 +74,19 @@ export async function readCustomLeads(): Promise<CustomLeadsStoreData> {
 }
 
 async function writeCustomLeads(data: CustomLeadsStoreData): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(data, null, 2), 'utf8');
-  await fs.rename(tempPath, STORE_PATH);
+  await writeScopedStoreFile(STORE_FILE, JSON.stringify(data, null, 2));
 }
 
 export async function listExistingLeadNames(): Promise<string[]> {
+  const activeCompanyId = getActiveServerCompanyId();
   const custom = await readCustomLeads();
   const names = [
-    ...INITIAL_BUYER_COMPANIES.map((c) => c.legalName),
-    ...INITIAL_LEADS.map((l) => l.companyName),
+    ...INITIAL_BUYER_COMPANIES.filter(
+      (c) => c.erpCompanyId === activeCompanyId
+    ).map((c) => c.legalName),
+    ...INITIAL_LEADS.filter((l) => l.erpCompanyId === activeCompanyId).map(
+      (l) => l.companyName
+    ),
     ...custom.companies.map((c) => c.legalName),
     ...custom.leads.map((l) => l.companyName),
   ];
@@ -151,9 +155,16 @@ export async function createCustomLead(
     throw err;
   }
 
+  const activeErpCompanyId = getActiveServerCompanyId();
   const store = await readCustomLeads();
-  const allCompanies = [...INITIAL_BUYER_COMPANIES, ...store.companies];
-  const allLeads = [...INITIAL_LEADS, ...store.leads];
+  const scopedInitialCompanies = INITIAL_BUYER_COMPANIES.filter(
+    (c) => c.erpCompanyId === activeErpCompanyId
+  );
+  const scopedInitialLeads = INITIAL_LEADS.filter(
+    (l) => l.erpCompanyId === activeErpCompanyId
+  );
+  const allCompanies = [...scopedInitialCompanies, ...store.companies];
+  const allLeads = [...scopedInitialLeads, ...store.leads];
 
   const dup = allCompanies.some(
     (c) =>
@@ -218,7 +229,7 @@ export async function createCustomLead(
   const company: BuyerCompany = {
     id: companyId,
     tenantId: 'ten-001',
-    erpCompanyId: 'cmp-delta-horizon',
+    erpCompanyId: activeErpCompanyId,
     isDemoData: true,
     legalName,
     tradingName: legalName,
@@ -272,7 +283,7 @@ export async function createCustomLead(
   const lead: Lead = {
     id: leadId,
     tenantId: 'ten-001',
-    erpCompanyId: 'cmp-delta-horizon',
+    erpCompanyId: activeErpCompanyId,
     branchId: null,
     leadCode,
     buyerCompanyId: companyId,
@@ -303,7 +314,7 @@ export async function createCustomLead(
   const activity: ResearchActivity = {
     id: `act-${suffix}`,
     tenantId: 'ten-001',
-    erpCompanyId: 'cmp-delta-horizon',
+    erpCompanyId: activeErpCompanyId,
     leadId,
     buyerCompanyId: companyId,
     actor: isAiDiscovery ? 'AI Buyer Discovery' : 'Export Desk User',

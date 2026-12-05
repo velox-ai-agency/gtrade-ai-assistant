@@ -2,6 +2,7 @@ import { Plus, Ruler, X } from 'lucide-react';
 import * as React from 'react';
 import { useMemo, useState } from 'react';
 import { getTranslations } from '../../i18n';
+import { getActiveCompanyId } from '../../services/companyContext';
 import { ProductCatalogState } from '../../services/productCatalogService';
 import { Locale } from '../../types/domain';
 import { ModuleId } from '../../types/navigation';
@@ -54,8 +55,8 @@ export function ProductSizesPage({
     if (!sizeCode.trim()) return;
     onAddSize({
       id: `sz-${Date.now()}`,
-      tenantId: 'tenant-nile-delta',
-      erpCompanyId: 'comp-egypt-hq',
+      tenantId: 'ten-001',
+      erpCompanyId: getActiveCompanyId(),
       sizeCode: sizeCode.trim(),
       productId,
       varietyId: null,

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { companyScopeMiddleware } from './server/companyScope';
 import {
   approveStagedEdit,
   cancelStagedEdit,
@@ -201,6 +202,16 @@ import {
   verifyGovernanceAuditChain,
 } from './server/phase08GovernanceStore';
 import { AiExecutionCeiling, ErpUserStatus } from './src/types/phase08';
+import { DueDiligenceRequest } from './src/types/dueDiligenceVerification';
+import {
+  listDueDiligenceRuns,
+  runCounterpartyDueDiligence,
+} from './server/dueDiligence/dueDiligenceEngine';
+import { loadSanctionsStore } from './server/dueDiligence/sanctionsStore';
+import {
+  runDailySanctionsRefreshJob,
+  startSanctionsRefreshScheduler,
+} from './server/dueDiligence/sanctionsScheduler';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -208,6 +219,7 @@ const __dirname = path.dirname(__filename);
 export function createApp() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+  app.use(['/api', '/due-diligence'], companyScopeMiddleware);
 
   app.get('/api/health', async (_req: Request, res: Response) => {
     const [hermes, runtime, phase07] = await Promise.all([
@@ -3194,6 +3206,88 @@ export function createApp() {
     }
   });
 
+  // Counterparty Due Diligence Verification Module (POST /due-diligence)
+  app.post(['/due-diligence', '/api/due-diligence'], async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as DueDiligenceRequest;
+      const report = await runCounterpartyDueDiligence(body);
+      res.json(report);
+    } catch (err) {
+      const errObj = err as Error & { statusCode?: number; code?: string };
+      res.status(errObj.statusCode ?? 500).json({
+        error: errObj.code ?? 'DUE_DILIGENCE_ERROR',
+        message: errObj.message || 'Unable to run counterparty due diligence verification.',
+      });
+    }
+  });
+
+  app.get(
+    ['/due-diligence/sanctions/status', '/api/due-diligence/sanctions/status'],
+    async (_req: Request, res: Response) => {
+      try {
+        const store = await loadSanctionsStore();
+        res.json({
+          seeded: Boolean(store),
+          lastRefreshedAt: store?.lastRefreshedAt ?? null,
+          nextScheduledRefreshAt: store?.nextScheduledRefreshAt ?? null,
+          totalEntries: store?.entries.length ?? 0,
+          lists: store?.lists ?? [],
+        });
+      } catch (err) {
+        res.status(500).json({
+          error: 'SANCTIONS_STATUS_ERROR',
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Unable to read sanctions list status.',
+        });
+      }
+    }
+  );
+
+  app.post(
+    ['/due-diligence/sanctions/refresh', '/api/due-diligence/sanctions/refresh'],
+    async (req: Request, res: Response) => {
+      try {
+        const force = Boolean((req.body as { force?: boolean } | undefined)?.force ?? true);
+        const result = await runDailySanctionsRefreshJob({ force });
+        res.json({
+          ok: true,
+          refreshed: result.refreshed,
+          lastRefreshedAt: result.store.lastRefreshedAt,
+          totalEntries: result.store.entries.length,
+          lists: result.store.lists,
+        });
+      } catch (err) {
+        res.status(500).json({
+          error: 'SANCTIONS_REFRESH_ERROR',
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Unable to refresh sanctions lists.',
+        });
+      }
+    }
+  );
+
+  app.get(
+    ['/due-diligence/runs', '/api/due-diligence/runs'],
+    async (_req: Request, res: Response) => {
+      try {
+        const runs = await listDueDiligenceRuns();
+        res.json({ runs });
+      } catch (err) {
+        res.status(500).json({
+          error: 'DUE_DILIGENCE_RUNS_ERROR',
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Unable to load due diligence runs.',
+        });
+      }
+    }
+  );
+
   app.all('/api/v1/*', (req: Request, res: Response) => {
     res.status(501).json({
       error: 'NOT_IMPLEMENTED',
@@ -3229,6 +3323,8 @@ async function start() {
   console.log(
     `[Hermes startup check] status=${startupHermes.status} configured=${startupHermes.configured} reachable=${startupHermes.reachable} runtime=${startupHermes.runtimeKind}`
   );
+
+  startSanctionsRefreshScheduler({ runIfStaleOnBoot: false });
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Smart AI Trader shell listening on http://0.0.0.0:${PORT}`);

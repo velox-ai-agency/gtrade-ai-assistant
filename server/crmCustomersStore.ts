@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import {
+  DEFAULT_COMPANY_ID,
+  getActiveServerCompanyId,
+  readScopedStoreFile,
+  writeScopedStoreFile,
+} from './companyScope';
 import {
   CrmAccountBrief,
   CrmCustomerAccount,
@@ -19,8 +23,7 @@ import { readInquiriesStore } from './inquiriesStore';
 import { getSystemRuntimeSettingsPayload } from './systemSettingsStore';
 import { createCustomApprovalRequest } from './workflowEngineStore';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const STORE_PATH = path.join(DATA_DIR, 'crm-customers.json');
+const STORE_FILE = 'crm-customers.json';
 
 interface PersistedCrmStore {
   customers: CrmCustomerAccount[];
@@ -66,7 +69,84 @@ function createHttpError(
   return err;
 }
 
-function createSeedData(): PersistedCrmStore {
+function createNileTradingSeedData(): PersistedCrmStore {
+  const now = new Date().toISOString();
+  return {
+    customers: [
+      {
+        id: 'crm-nvft-marseille-201',
+        customerCode: 'NVFT-CUST-201',
+        legalName: 'Marseille Primeurs Méditerranée SAS (Sample)',
+        tradingName: 'Marseille Primeurs',
+        country: 'France',
+        city: 'Marseille',
+        buyerType: 'Regional Wholesale Distributor',
+        accountManager: 'S. Abdelrahman',
+        status: 'active',
+        paymentTerm: 'CAD',
+        preferredIncoterm: 'CIF',
+        preferredCurrency: 'EUR',
+        creditLimitUsd: 220000,
+        openExposureUsd: 54000,
+        riskTier: 'low',
+        dueDiligenceVerified: true,
+        sourceLeadId: 'lead-006',
+        sourceLeadCode: 'NV-2026-006',
+        productFocus: ['Pomegranates', 'Iceberg Lettuce', 'Medjool Dates'],
+        requiredCertifications: ['GlobalG.A.P.', 'Phytosanitary Certificate', 'EUR.1'],
+        contacts: [
+          {
+            id: 'cnt-nvft-1',
+            fullName: 'Luc Moreau (Sample)',
+            roleTitle: 'Direct Import Buyer',
+            email: 'l.moreau@marseille-primeurs.example.invalid',
+            phone: '+33 4 91 00 2210',
+            isPrimary: true,
+            receivingRole: 'commercial',
+          },
+        ],
+        destinationPorts: [
+          {
+            id: 'prt-mrs',
+            portName: 'Marseille Fos Terminal',
+            unLocode: 'FRMRS',
+            country: 'France',
+            preferredTransport: 'sea_reefer',
+            customsBrokerNote: 'EUR.1 preferential origin and TRACES NT phyto pre-clearance.',
+          },
+        ],
+        notes: 'Nile Valley Fresh Trading direct trading corridor — Alexandria to Marseille Fos.',
+        isDemoData: true,
+        createdAt: '2026-11-15T10:00:00Z',
+        updatedAt: now,
+      },
+    ],
+    activities: [
+      {
+        id: 'crm-act-nvft-01',
+        timestampIso: now,
+        customerCode: 'NVFT-CUST-201',
+        actor: 'NVFT Trading Desk',
+        summary: 'Initialized isolated trading account Marseille Primeurs Méditerranée SAS (NVFT-CUST-201).',
+        eventType: 'converted_from_lead',
+      },
+    ],
+  };
+}
+
+function createSeedData(
+  companyId = getActiveServerCompanyId()
+): PersistedCrmStore {
+  if (companyId === DEFAULT_COMPANY_ID) {
+    return createDeltaHorizonSeedData();
+  }
+  if (companyId === 'cmp-nile-trading') {
+    return createNileTradingSeedData();
+  }
+  return { customers: [], activities: [] };
+}
+
+function createDeltaHorizonSeedData(): PersistedCrmStore {
   const now = new Date().toISOString();
   return {
     customers: [
@@ -245,34 +325,34 @@ function createSeedData(): PersistedCrmStore {
 }
 
 async function readStore(): Promise<PersistedCrmStore> {
+  const companyId = getActiveServerCompanyId();
   try {
-    const raw = await fs.readFile(STORE_PATH, 'utf8');
+    const raw = await readScopedStoreFile(STORE_FILE, companyId);
     const parsed = JSON.parse(raw) as Partial<PersistedCrmStore>;
-    const seed = createSeedData();
+    const seed = createSeedData(companyId);
     return {
-      customers:
-        Array.isArray(parsed.customers) && parsed.customers.length > 0
-          ? parsed.customers
-          : seed.customers,
+      customers: Array.isArray(parsed.customers)
+        ? parsed.customers
+        : seed.customers,
       activities: Array.isArray(parsed.activities)
         ? parsed.activities
         : seed.activities,
     };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      const seed = createSeedData();
-      await writeStore(seed);
+      const seed = createSeedData(companyId);
+      await writeStore(seed, companyId);
       return seed;
     }
     throw err;
   }
 }
 
-async function writeStore(data: PersistedCrmStore): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(data, null, 2), 'utf8');
-  await fs.rename(tempPath, STORE_PATH);
+async function writeStore(
+  data: PersistedCrmStore,
+  companyId = getActiveServerCompanyId()
+): Promise<void> {
+  await writeScopedStoreFile(STORE_FILE, JSON.stringify(data, null, 2), companyId);
 }
 
 function appendActivity(

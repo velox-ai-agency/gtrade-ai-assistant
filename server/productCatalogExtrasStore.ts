@@ -1,14 +1,16 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import {
+  getActiveServerCompanyId,
+  readScopedStoreFile,
+  writeScopedStoreFile,
+} from './companyScope';
 import {
   INITIAL_PRODUCT_CATEGORIES,
   INITIAL_PRODUCTS,
 } from '../src/data/sampleProductData';
 import { Product, ProductFormType } from '../src/types/productCatalog';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const STORE_PATH = path.join(DATA_DIR, 'catalog-custom-products.json');
+const STORE_FILE = 'catalog-custom-products.json';
 
 const VALID_CATEGORY_IDS = new Set(INITIAL_PRODUCT_CATEGORIES.map((c) => c.id));
 const VALID_FORMS = new Set<ProductFormType>([
@@ -35,7 +37,7 @@ function inferCategoryId(rawCategory: unknown, name: string): string {
 
 export async function readCustomProducts(): Promise<Product[]> {
   try {
-    const raw = await fs.readFile(STORE_PATH, 'utf8');
+    const raw = await readScopedStoreFile(STORE_FILE);
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed) ? (parsed as Product[]) : [];
   } catch (err) {
@@ -47,20 +49,20 @@ export async function readCustomProducts(): Promise<Product[]> {
 }
 
 async function writeCustomProducts(items: Product[]): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(items, null, 2), 'utf8');
-  await fs.rename(tempPath, STORE_PATH);
+  await writeScopedStoreFile(STORE_FILE, JSON.stringify(items, null, 2));
 }
 
 export async function listAllCatalogSummary(): Promise<{
   categories: Array<{ id: string; name: string; nameAr: string }>;
   existingProductNames: string[];
 }> {
+  const activeCompanyId = getActiveServerCompanyId();
   const custom = await readCustomProducts();
   const names = Array.from(
     new Set([
-      ...INITIAL_PRODUCTS.map((p) => p.name),
+      ...INITIAL_PRODUCTS.filter((p) => p.erpCompanyId === activeCompanyId).map(
+        (p) => p.name
+      ),
       ...custom.map((p) => p.name),
     ])
   );
@@ -77,6 +79,7 @@ export async function listAllCatalogSummary(): Promise<{
 export async function createCustomProduct(
   payload: Record<string, unknown>
 ): Promise<Product> {
+  const activeErpCompanyId = getActiveServerCompanyId();
   const rawName = typeof payload.name === 'string' ? payload.name.trim() : '';
   if (!rawName) {
     const err = new Error('Product name is required to add a catalog item.');
@@ -86,7 +89,10 @@ export async function createCustomProduct(
   }
 
   const existingCustom = await readCustomProducts();
-  const allProducts = [...INITIAL_PRODUCTS, ...existingCustom];
+  const scopedInitialProducts = INITIAL_PRODUCTS.filter(
+    (p) => p.erpCompanyId === activeErpCompanyId
+  );
+  const allProducts = [...scopedInitialProducts, ...existingCustom];
   if (
     allProducts.some(
       (p) => p.name.trim().toLowerCase() === rawName.toLowerCase()
@@ -125,7 +131,7 @@ export async function createCustomProduct(
   const newProduct: Product = {
     id: `prod-${crypto.randomUUID().slice(0, 8)}`,
     tenantId: 'ten-001',
-    erpCompanyId: 'cmp-delta-horizon',
+    erpCompanyId: activeErpCompanyId,
     internalCode,
     name: rawName,
     commercialName:
